@@ -15,9 +15,20 @@ const projectGitHubUrl = 'https://github.com/theiterators/http4s-stir';
 const config = {
   title: 'http4s-stir',
   tagline: 'Pekko HTTP (Akka HTTP) style DSL directives for http4s with cats-effect IO',
-  url: 'https://theiterators.github.io',
-  baseUrl: '/http4s-stir/',
+  url: 'https://www.iteratorshq.com',
+  baseUrl: '/open-source/http4s-stir/docs/',
   trailingSlash: false,
+  // The site is built for www.iteratorshq.com/open-source/http4s-stir/docs/ and hosted on GitHub
+  // Pages, which iteratorshq.com reads from. A visitor who opens the github.io address directly is
+  // sent to the same page on iteratorshq.com.
+  headTags: [
+    {
+      tagName: 'script',
+      attributes: {},
+      innerHTML:
+        "if (location.hostname.endsWith('github.io')) { location.replace('https://www.iteratorshq.com/open-source/http4s-stir/docs/' + location.pathname.replace(/^\\/http4s-stir\\/?/, '') + location.search + location.hash); }",
+    },
+  ],
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'warn',
   favicon: 'https://raw.githubusercontent.com/theiterators/http4s-stir/master/logo.png',
@@ -62,6 +73,11 @@ const config = {
             label: 'Documentation',
           },
           {
+            href: 'https://www.iteratorshq.com/open-source/',
+            label: 'Iterators open source',
+            position: 'right',
+          },
+          {
             href: projectGitHubUrl,
             label: 'GitHub',
             position: 'right',
@@ -94,6 +110,19 @@ const config = {
                 label: 'GitHub',
                 href: projectGitHubUrl,
               }
+            ],
+          },
+          {
+            title: 'Iterators',
+            items: [
+              {
+                label: 'Iterators open source',
+                href: 'https://www.iteratorshq.com/open-source/',
+              },
+              {
+                label: 'Work with Iterators',
+                href: 'https://www.iteratorshq.com/contact/',
+              },
             ],
           },
         ],
