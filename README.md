@@ -139,17 +139,17 @@ For a more comprehensive example showcasing additional directives, see [examples
 
 ## Documentation
 
-Full documentation is available at [theiterators.github.io/http4s-stir](https://theiterators.github.io/http4s-stir/).
+Full documentation is available at [iteratorshq.com/open-source/http4s-stir](https://www.iteratorshq.com/open-source/http4s-stir/docs/).
 
-- [Installation](https://theiterators.github.io/http4s-stir/installation)
-- [Quick Start](https://theiterators.github.io/http4s-stir/quick-start)
-- [Route Composition](https://theiterators.github.io/http4s-stir/route-composition)
-- [Directives](https://theiterators.github.io/http4s-stir/directives/directives-route)
-- [Rejection Handling](https://theiterators.github.io/http4s-stir/rejection-handling)
-- [Exception Handling](https://theiterators.github.io/http4s-stir/exception-handling)
-- [Testing](https://theiterators.github.io/http4s-stir/testing)
-- [http4s-dsl Compatibility](https://theiterators.github.io/http4s-stir/http4s-compat)
-- [Migration from Pekko/Akka HTTP](https://theiterators.github.io/http4s-stir/migration)
+- [Installation](https://www.iteratorshq.com/open-source/http4s-stir/docs/installation)
+- [Quick Start](https://www.iteratorshq.com/open-source/http4s-stir/docs/quick-start)
+- [Route Composition](https://www.iteratorshq.com/open-source/http4s-stir/docs/route-composition)
+- [Directives](https://www.iteratorshq.com/open-source/http4s-stir/docs/directives/directives-route)
+- [Rejection Handling](https://www.iteratorshq.com/open-source/http4s-stir/docs/rejection-handling)
+- [Exception Handling](https://www.iteratorshq.com/open-source/http4s-stir/docs/exception-handling)
+- [Testing](https://www.iteratorshq.com/open-source/http4s-stir/docs/testing)
+- [http4s-dsl Compatibility](https://www.iteratorshq.com/open-source/http4s-stir/docs/http4s-compat)
+- [Migration from Pekko/Akka HTTP](https://www.iteratorshq.com/open-source/http4s-stir/docs/migration)
 
 ## http4s-dsl compatibility
 
@@ -164,7 +164,7 @@ Every Pekko HTTP directive category has a counterpart. What differs:
 * `Marshaller.oneOf` and `Accept-Charset` negotiation are not ported; resource directives work on the JVM only.
 * Testkit differences: synchronous execution, and the WebSocket probe talks to the handler without the server's ping/pong and defragmentation.
 
-See the [migration guide](https://theiterators.github.io/http4s-stir/docs/migration) for the full list, including the behaviour changes in 0.7.
+See the [migration guide](https://www.iteratorshq.com/open-source/http4s-stir/docs/migration) for the full list, including the behaviour changes in 0.7.
 
 ## What's with the name?
 
