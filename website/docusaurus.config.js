@@ -59,6 +59,15 @@ const config = {
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       image: 'img/social-card.png',
+      metadata: [
+        {property: 'og:type', content: 'website'},
+        {property: 'og:site_name', content: 'http4s-stir'},
+        {property: 'og:image:width', content: '1280'},
+        {property: 'og:image:height', content: '640'},
+        {property: 'og:image:alt', content: 'http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s.'},
+        {name: 'twitter:image:alt', content: 'http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s.'},
+        {name: 'twitter:site', content: '@iteratorshq'},
+      ],
       navbar: {
         title: navbarTitle,
         logo: {
