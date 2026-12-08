@@ -58,7 +58,7 @@ const config = {
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
-      image: 'https://raw.githubusercontent.com/theiterators/http4s-stir/master/logo.png',
+      image: 'img/social-card.png',
       navbar: {
         title: navbarTitle,
         logo: {
