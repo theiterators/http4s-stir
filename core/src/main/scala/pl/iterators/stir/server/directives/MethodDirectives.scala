@@ -62,7 +62,7 @@ trait MethodDirectives {
 
   /**
    * Rejects all non-QUERY requests (the safe, idempotent method with a body from
-   * https://datatracker.ietf.org/doc/draft-ietf-httpbis-safe-method-w-body/).
+   * https://www.rfc-editor.org/rfc/rfc10008.html).
    *
    * @group method
    */
@@ -112,7 +112,10 @@ trait MethodDirectives {
 
 object MethodDirectives extends MethodDirectives {
 
-  /** The `QUERY` method, which http4s 0.23 does not define. `isSafe` / `isIdempotent` are false on this instance. */
+  /**
+   * The `QUERY` method, which http4s defines since 0.23.37. With an older http4s `isSafe` / `isIdempotent` are false
+   * on this instance.
+   */
   val QUERY: Method = Method.fromString("QUERY").fold(failure => throw failure, identity)
 
   /** The methods `overrideMethodWithParameter` accepts, by upper-case name: http4s' registry plus `QUERY`. */

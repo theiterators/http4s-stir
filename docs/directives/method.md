@@ -95,8 +95,9 @@ val route: Route = path("resource") {
 ## query
 
 Passes only `QUERY` requests, the safe and idempotent method with a body from the
-[HTTP QUERY draft](https://datatracker.ietf.org/doc/draft-ietf-httpbis-safe-method-w-body/). http4s 0.23 has no
-constant for it, so stir defines `MethodDirectives.QUERY`; the testkit's `Query` request builder uses it.
+HTTP QUERY standard ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)). http4s has a constant for it only
+since 0.23.37, so stir defines `MethodDirectives.QUERY`, which works with older versions too; the testkit's `Query`
+request builder uses it. Before 0.23.37 `isSafe` and `isIdempotent` are `false` on that constant.
 
 ```scala
 val route: Route = path("search") {

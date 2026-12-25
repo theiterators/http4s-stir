@@ -13,7 +13,8 @@ Wraps the inner route with support for conditional requests as defined by
 directive evaluates `If-Match`, `If-Unmodified-Since`, `If-None-Match`, `If-Modified-Since` and `If-Range` and
 answers `304 Not Modified` or `412 Precondition Failed` without running the inner route when the preconditions
 say so. The `ETag` and `Last-Modified` headers are added to every response except a 412, unless the inner route set
-them.
+them. A `QUERY` request is evaluated like a `GET`, as
+[RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html#section-2.6) defines.
 
 ```scala
 import org.http4s.{ EntityTag, HttpDate }

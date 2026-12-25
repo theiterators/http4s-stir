@@ -63,6 +63,31 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
     "ignore If-Modified-Since on a PUT" in {
       Put() ~> addHeader(ifModifiedSince) ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
     }
+    // RFC 10008, section 2.6: a conditional QUERY is evaluated like a GET
+    "return 304 for a QUERY whose If-None-Match matches" in {
+      Query("/", "select *") ~> addHeader(`If-None-Match`(tag)) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.NotModified
+        header[ETag] shouldEqual Some(ETag(tag))
+      }
+    }
+    "return 304 for a QUERY whose If-Modified-Since is not older than Last-Modified" in {
+      Query("/", "select *") ~> addHeader(ifModifiedSince) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.NotModified
+      }
+    }
+    "return 304 for a QUERY with If-None-Match: *" in {
+      Query("/", "select *") ~> addHeader(`If-None-Match`.`*`) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.NotModified
+      }
+    }
+    "return 412 for a POST whose If-None-Match matches" in {
+      Post() ~> addHeader(`If-None-Match`(tag)) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.PreconditionFailed
+      }
+    }
+    "ignore If-Modified-Since on a POST" in {
+      Post() ~> addHeader(ifModifiedSince) ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
+    }
     "return 412 when If-Match does not match" in {
       Get() ~> addHeader(`If-Match`(EntityTag("stale"))) ~> taggedAndTimestamped ~> check {
         status shouldEqual Status.PreconditionFailed
@@ -119,6 +144,12 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
       Get() ~> addHeaders(`If-None-Match`(EntityTag("old")), ifModifiedSince) ~> taggedAndTimestamped ~> check {
         status shouldEqual Status.Ok
       }
+    }
+    "ignore If-Modified-Since on a QUERY if If-None-Match is defined" in {
+      Query("/", "select *") ~> addHeaders(`If-None-Match`(tag), `If-Modified-Since`(earlier)) ~>
+      taggedAndTimestamped   ~> check { status shouldEqual Status.NotModified }
+      Query("/", "select *") ~> addHeaders(`If-None-Match`(EntityTag("old")), ifModifiedSince) ~>
+      taggedAndTimestamped   ~> check { status shouldEqual Status.Ok }
     }
     "return NotModified for matching resources whatever else the If-None-Match lists" in {
       Get()                ~> addHeaders(`If-None-Match`(tag, EntityTag("some"), EntityTag("other")), ifModifiedSince) ~>
@@ -190,6 +221,17 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
       Get() ~> addHeaders(`If-Range`.ETag(EntityTag("other")): `If-Range`, Range(0, 10)) ~> rangeHeaderSeen ~> check {
         status shouldEqual Status.Ok
         responseAs[String] shouldEqual "false"
+      }
+    }
+    "filter out a Range header of a QUERY if If-Range doesn't match" in {
+      Query("/", "select *") ~> addHeaders(`If-Range`.ETag(EntityTag("other")): `If-Range`, Range(0, 10)) ~>
+      rangeHeaderSeen        ~> check { responseAs[String] shouldEqual "false" }
+      Query("/", "select *") ~> addHeaders(`If-Range`.LastModified(earlier): `If-Range`, Range(0, 10))    ~>
+      rangeHeaderSeen        ~> check { responseAs[String] shouldEqual "false" }
+    }
+    "not filter out a Range header of a QUERY if If-Range does match" in {
+      Query("/", "select *") ~> addHeaders(`If-Range`.ETag(tag): `If-Range`, Range(0, 10)) ~> rangeHeaderSeen ~> check {
+        responseAs[String] shouldEqual "true"
       }
     }
     "ignore If-Match if the ETag is omitted" in {

@@ -19,7 +19,8 @@ trait CacheConditionDirectives {
    * Wraps its inner route with support for Conditional Requests as defined by
    * http://tools.ietf.org/html/rfc7232: the algorithm of section 6 decides between `304 Not Modified`,
    * `412 Precondition Failed` and running the inner route, and the `ETag` / `Last-Modified` headers are added to
-   * the response unless the inner route set them itself.
+   * the response unless the inner route set them itself. A `QUERY` request is evaluated like a `GET`
+   * (https://www.rfc-editor.org/rfc/rfc10008.html#section-2.6).
    *
    * @group cachecondition
    */
@@ -46,7 +47,9 @@ trait CacheConditionDirectives {
     extractRequest.flatMap { request =>
       mapInnerRoute { route =>
         val headers = request.headers
-        def isGetOrHead = request.method == Method.GET || request.method == Method.HEAD
+        // RFC 10008, sections 2.6 and 2.8: a conditional or range QUERY is evaluated like a GET
+        def isGetOrQuery = request.method == Method.GET || request.method == MethodDirectives.QUERY
+        def isGetHeadOrQuery = isGetOrQuery || request.method == Method.HEAD
         def unmodified(since: HttpDate): Boolean = lastModified.exists(lm => lm <= since && since <= now())
         def innerRouteWithRangeHeaderFilteredOut: Route = (mapRequest(_.removeHeader[Range]) & addResponseHeaders)(
           route)
@@ -63,18 +66,18 @@ trait CacheConditionDirectives {
         def step3: Route = headers.get[`If-None-Match`] match {
           case Some(`If-None-Match`(tags)) if eTag.isDefined =>
             if (!matchesRange(eTag.get, tags, weakComparison = true)) step5
-            else if (isGetOrHead) complete304
+            else if (isGetHeadOrQuery) complete304
             else complete412
           case _ => step4
         }
         def step4: Route =
-          if (isGetOrHead) headers.get[`If-Modified-Since`] match {
+          if (isGetHeadOrQuery) headers.get[`If-Modified-Since`] match {
             case Some(`If-Modified-Since`(ims)) if lastModified.isDefined && unmodified(ims) => complete304
             case _                                                                           => step5
           }
           else step5
         def step5: Route =
-          if (request.method == Method.GET && headers.get[Range].isDefined) headers.get[`If-Range`] match {
+          if (isGetOrQuery && headers.get[Range].isDefined) headers.get[`If-Range`] match {
             case Some(`If-Range`.ETag(tag)) if eTag.isDefined && !matches(eTag.get, tag, weakComparison = false) =>
               innerRouteWithRangeHeaderFilteredOut
             case Some(`If-Range`.LastModified(ims)) if lastModified.isDefined && !unmodified(ims) =>

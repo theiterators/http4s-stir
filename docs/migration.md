@@ -110,6 +110,12 @@ instead. Other differences that remain:
   Pekko creates them owner-only. The spool files of the other upload directives are owner-only.
 - `Route.seal` takes no log action; use `handleExceptions(ExceptionHandler.seal(handler)(logAction))` around the route.
 
+## Behaviour changes in 0.7.2
+
+- `conditional` evaluates a `QUERY` request like a `GET`, as RFC 10008 defines: a matching `If-None-Match` answers
+  `304 Not Modified` (it was `412 Precondition Failed`), and `If-Modified-Since` and `If-Range` are honoured (they were
+  ignored).
+
 ## Behaviour changes in 0.7.1
 
 - `CredentialsHelper.Provided#verify` compares the secrets character by character. It compared the low 8 bits of
