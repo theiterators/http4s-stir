@@ -128,6 +128,12 @@ instead. Other differences that remain:
 - With http4s 0.23.39 Ember itself answers 400 to a request with a control character in a header value, no longer offers
   the `h2c` upgrade, and by default limits a WebSocket message to 1024 fragments (`withMaxFragmentCount` on the
   `WebSocketBuilder2` changes that).
+- `encodeResponseWith` and `decodeRequestWith` throw an `IllegalArgumentException` for a coding other than `gzip`,
+  `deflate` and `identity`: when the route is built, or for each request (a 500) when nested in another directive. They
+  treated any other one as `deflate`, so `encodeResponseWith(ContentCoding.br)` sent bytes no client could decode. For
+  a route that encodes its response itself, use `responseEncodingAccepted(ContentCoding.br)`.
+- `x-gzip` is the same coding as `gzip` (RFC 9110): `decodeRequest` decodes a body with `Content-Encoding: x-gzip` (it
+  was rejected with a 400), and `encodeResponse` compresses for a client that sends `Accept-Encoding: x-gzip`.
 
 ## Behaviour changes in 0.7.1
 

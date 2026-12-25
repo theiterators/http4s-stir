@@ -45,11 +45,14 @@ trait CodingDirectives {
   /**
    * Encodes the response with the first of the given encoders the client accepts (all of them when the
    * `Accept-Encoding` header is missing; the first one wins ties). Rejects with an
-   * [[UnacceptedResponseEncodingRejection]] when the client accepts none of them.
+   * [[UnacceptedResponseEncodingRejection]] when the client accepts none of them. Throws an
+   * `IllegalArgumentException` for a coding other than gzip (or its old name x-gzip), deflate and identity; nested in
+   * another directive it does so for each request, as inner routes are created per request.
    *
    * @group coding
    */
-  def encodeResponseWith(first: ContentCoding, more: ContentCoding*): Directive0 = _encodeResponse(first +: more)
+  def encodeResponseWith(first: ContentCoding, more: ContentCoding*): Directive0 =
+    _encodeResponse((first +: more).toList.map(requireSupported))
 
   /**
    * Decodes the incoming request with the given coding (gzip, deflate or identity). Requests encoded differently
@@ -58,11 +61,13 @@ trait CodingDirectives {
    * since the decoded size is unknown, and its decoded body is bounded to [[CodingDirectives.DefaultDecodeMaxBytes]]
    * unless a nested `withSizeLimit` / `withoutSizeLimit` says otherwise. A corrupt compressed body fails the entity
    * stream with a `400` ([[IllegalRequestException]]); `entity` turns that into a [[MalformedRequestContentRejection]]
-   * so alternatives still apply.
+   * so alternatives still apply. Throws an `IllegalArgumentException` for any other coding, like
+   * `encodeResponseWith`.
    *
    * @group coding
    */
   def decodeRequestWith(decoder: ContentCoding): Directive0 = {
+    requireSupported(decoder)
     val applyDecoder: Directive0 =
       if (isIdentity(decoder)) pass
       else mapRequest { request =>
@@ -91,7 +96,8 @@ trait CodingDirectives {
   /**
    * Decodes the incoming request if it is encoded with one of the given codings (gzip, deflate and identity when
    * none are given). A request encoded differently is rejected with one
-   * [[UnsupportedRequestEncodingRejection]] per coding.
+   * [[UnsupportedRequestEncodingRejection]] per coding. Throws an `IllegalArgumentException` for a coding other than
+   * these three, like `encodeResponseWith`.
    *
    * @group coding
    */
@@ -152,9 +158,20 @@ object CodingDirectives extends CodingDirectives {
   private def theseOrDefault(these: Seq[ContentCoding]): Seq[ContentCoding] =
     if (these.isEmpty) DefaultCoders else these
 
-  private def sameCoding(a: ContentCoding, b: ContentCoding): Boolean = a.coding.equalsIgnoreCase(b.coding)
+  private def sameName(a: ContentCoding, b: ContentCoding): Boolean = a.coding.equalsIgnoreCase(b.coding)
+  private def isGzip(coding: ContentCoding): Boolean =
+    sameName(coding, ContentCoding.gzip) || coding.coding.equalsIgnoreCase("x-gzip")
+
+  /** `x-gzip` is an old name of gzip and to be treated as the same coding (RFC 9110, section 8.4.1.3). */
+  private def sameCoding(a: ContentCoding, b: ContentCoding): Boolean = sameName(a, b) || (isGzip(a) && isGzip(b))
   private def isIdentity(coding: ContentCoding): Boolean = sameCoding(coding, ContentCoding.identity)
-  private def isGzip(coding: ContentCoding): Boolean = sameCoding(coding, ContentCoding.gzip)
+
+  /** Fails for a coding whose body would otherwise be deflated or inflated under its name. */
+  private def requireSupported(coding: ContentCoding): ContentCoding = {
+    require(isGzip(coding) || sameCoding(coding, ContentCoding.deflate) || isIdentity(coding),
+      s"unsupported content coding '${coding.coding}', expected one of gzip, deflate, identity")
+    coding
+  }
 
   /** A response served from a `.svgz` or `.gz` file is already gzipped; never compress it again. */
   private def isPrecompressed(response: Response[IO]): Boolean =
@@ -180,7 +197,11 @@ object CodingDirectives extends CodingDirectives {
 
   /** Without an `Accept-Encoding` header every coding is acceptable; otherwise the header's q-value (`*` included). */
   private def qValueFor(request: Request[IO], coding: ContentCoding): QValue =
-    request.headers.get[`Accept-Encoding`].fold(QValue.One)(_.qValue(coding))
+    request.headers.get[`Accept-Encoding`].fold(QValue.One) { accepted =>
+      // http4s compares names only, so a header without the coding's own name is searched for its alias first
+      if (accepted.values.exists(sameName(_, coding))) accepted.qValue(coding)
+      else accepted.values.find(sameCoding(_, coding)).fold(accepted.qValue(coding))(_.qValue)
+    }
 
   private def hasMatchingFor(request: Request[IO], coding: ContentCoding): Boolean =
     request.headers.get[`Accept-Encoding`].exists(_.values.exists(v => sameCoding(v, coding) || v.coding == "*"))
