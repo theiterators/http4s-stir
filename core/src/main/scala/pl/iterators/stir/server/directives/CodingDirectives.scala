@@ -45,11 +45,13 @@ trait CodingDirectives {
   /**
    * Encodes the response with the first of the given encoders the client accepts (all of them when the
    * `Accept-Encoding` header is missing; the first one wins ties). Rejects with an
-   * [[UnacceptedResponseEncodingRejection]] when the client accepts none of them.
+   * [[UnacceptedResponseEncodingRejection]] when the client accepts none of them. Throws an
+   * `IllegalArgumentException` for a coding other than gzip, deflate and identity.
    *
    * @group coding
    */
-  def encodeResponseWith(first: ContentCoding, more: ContentCoding*): Directive0 = _encodeResponse(first +: more)
+  def encodeResponseWith(first: ContentCoding, more: ContentCoding*): Directive0 =
+    _encodeResponse((first +: more).map(requireSupported))
 
   /**
    * Decodes the incoming request with the given coding (gzip, deflate or identity). Requests encoded differently
@@ -58,11 +60,13 @@ trait CodingDirectives {
    * since the decoded size is unknown, and its decoded body is bounded to [[CodingDirectives.DefaultDecodeMaxBytes]]
    * unless a nested `withSizeLimit` / `withoutSizeLimit` says otherwise. A corrupt compressed body fails the entity
    * stream with a `400` ([[IllegalRequestException]]); `entity` turns that into a [[MalformedRequestContentRejection]]
-   * so alternatives still apply.
+   * so alternatives still apply. Throws an `IllegalArgumentException` for a coding other than gzip, deflate and
+   * identity.
    *
    * @group coding
    */
   def decodeRequestWith(decoder: ContentCoding): Directive0 = {
+    requireSupported(decoder)
     val applyDecoder: Directive0 =
       if (isIdentity(decoder)) pass
       else mapRequest { request =>
@@ -154,7 +158,17 @@ object CodingDirectives extends CodingDirectives {
 
   private def sameCoding(a: ContentCoding, b: ContentCoding): Boolean = a.coding.equalsIgnoreCase(b.coding)
   private def isIdentity(coding: ContentCoding): Boolean = sameCoding(coding, ContentCoding.identity)
-  private def isGzip(coding: ContentCoding): Boolean = sameCoding(coding, ContentCoding.gzip)
+
+  /** `x-gzip` is an old name of gzip (RFC 9110, section 8.4.1.3). */
+  private def isGzip(coding: ContentCoding): Boolean =
+    sameCoding(coding, ContentCoding.gzip) || coding.coding.equalsIgnoreCase("x-gzip")
+
+  /** Fails when the route is built: the body would otherwise be deflated or inflated under another coding's name. */
+  private def requireSupported(coding: ContentCoding): ContentCoding = {
+    require(isGzip(coding) || sameCoding(coding, ContentCoding.deflate) || isIdentity(coding),
+      s"unsupported content coding '${coding.coding}', expected one of gzip, deflate, identity")
+    coding
+  }
 
   /** A response served from a `.svgz` or `.gz` file is already gzipped; never compress it again. */
   private def isPrecompressed(response: Response[IO]): Boolean =

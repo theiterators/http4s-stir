@@ -122,6 +122,9 @@ instead. Other differences that remain:
   and a line break in its `eventType` or `id` fails the response stream; http4s 0.23.36 wrote them as they were.
 - `entity(as[Multipart[IO]])` with http4s' decoder rejects a body with more than 50 parts (400), as http4s does since
   0.23.38. `formFields` and `fileUpload` still have no limit.
+- `encodeResponseWith` and `decodeRequestWith` throw an `IllegalArgumentException` for a coding other than `gzip`,
+  `deflate` and `identity` when the route is built. They treated any other one as `deflate`, so
+  `encodeResponseWith(ContentCoding.br)` sent bytes no client could decode. A coding named `x-gzip` is `gzip`.
 
 ## Behaviour changes in 0.7.1
 

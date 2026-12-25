@@ -36,7 +36,8 @@ val route: Route = encodeResponse {
 
 Like `encodeResponse` but with an explicit list of codings. Without `Accept-Encoding` the first one is used;
 when the client accepts none of them the request is rejected with an `UnacceptedResponseEncodingRejection`
-(406 when sealed).
+(406 when sealed). Only `gzip` (also as `x-gzip`), `deflate` and `identity` are supported; any other coding, such as
+`ContentCoding.br`, throws an `IllegalArgumentException` when the route is built.
 
 ```scala
 import org.http4s.ContentCoding
@@ -74,7 +75,8 @@ val route: Route = decodeRequest {
 ## decodeRequestWith
 
 `decodeRequestWith(coding)` accepts only requests encoded with that coding (or any request when the coding is
-`identity`). `decodeRequestWith(codings: _*)` tries each in turn.
+`identity`). `decodeRequestWith(codings: _*)` tries each in turn. As for `encodeResponseWith`, a coding other than
+`gzip`, `deflate` and `identity` throws an `IllegalArgumentException` when the route is built.
 
 ## requestEncodedWith
 

@@ -255,6 +255,43 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
     }
   }
 
+  "the encodeResponseWith and decodeRequestWith directives" should {
+    val unsupported =
+      Seq(ContentCoding.br, ContentCoding.zstd, ContentCoding.compress, ContentCoding.`*`,
+        ContentCoding.unsafeFromString("custom"))
+
+    "refuse a coding stir cannot encode" in {
+      unsupported.foreach { coding =>
+        withClue(coding) {
+          an[IllegalArgumentException] should be thrownBy encodeResponseWith(coding)
+          an[IllegalArgumentException] should be thrownBy encodeResponseWith(ContentCoding.gzip, coding)
+        }
+      }
+    }
+    "refuse a coding stir cannot decode" in {
+      unsupported.foreach { coding =>
+        withClue(coding) {
+          an[IllegalArgumentException] should be thrownBy decodeRequestWith(coding)
+          an[IllegalArgumentException] should be thrownBy decodeRequestWith(ContentCoding.gzip, coding)
+        }
+      }
+    }
+    "name the refused coding and the supported ones" in {
+      val error = the[IllegalArgumentException] thrownBy encodeResponseWith(ContentCoding.br)
+      error.getMessage should (include("'br'") and include("gzip, deflate, identity"))
+    }
+    "treat x-gzip as gzip (RFC 9110, section 8.4.1.3)" in {
+      val xGzip = ContentCoding.unsafeFromString("x-gzip")
+      Get() ~> encodeResponseWith(xGzip)(textRoute) ~> check {
+        header[`Content-Encoding`] shouldEqual Some(`Content-Encoding`(xGzip))
+        gunzipped shouldEqual text
+      }
+      Post("/", gzipped(text)) ~> addHeader(`Content-Encoding`(xGzip)) ~> decodeRequestWith(xGzip)(echo) ~> check {
+        responseAs[String] shouldEqual text
+      }
+    }
+  }
+
   "the responseEncodingAccepted directive" should {
     "pass when the encoding is accepted" in {
       Get()                                                    ~> addHeader(`Accept-Encoding`(ContentCoding.gzip)) ~>
