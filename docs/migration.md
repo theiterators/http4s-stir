@@ -117,7 +117,9 @@ instead. Other differences that remain:
   ignored).
 - `getFromResource` rejects a resource name that contains a `..` segment, a backslash or a NUL character, as Pekko does
   since 2.0. A name built from request input, such as `getFromResource(s"public/$name")`, could leave its prefix and
-  serve another file of a class-path folder (`/files/..%2Fapplication.conf`).
+  serve another file of a class-path folder (`/files/..%2Fapplication.conf`). The directory name given to
+  `getFromResourceDirectory` is checked too. There is no setting to turn the check off, so write such a fixed name
+  without the `..`.
 
 ## Behaviour changes in 0.7.1
 
