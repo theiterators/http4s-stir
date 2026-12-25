@@ -112,14 +112,11 @@ trait MethodDirectives {
 
 object MethodDirectives extends MethodDirectives {
 
-  /**
-   * The `QUERY` method, which http4s defines since 0.23.37. With an older http4s `isSafe` / `isIdempotent` are false
-   * on this instance.
-   */
-  val QUERY: Method = Method.fromString("QUERY").fold(failure => throw failure, identity)
+  /** The `QUERY` method, the same as http4s' `Method.QUERY`. */
+  val QUERY: Method = Method.QUERY
 
-  /** The methods `overrideMethodWithParameter` accepts, by upper-case name: http4s' registry plus `QUERY`. */
-  private[stir] val knownMethods: Map[String, Method] = (Method.all :+ QUERY).map(m => m.name -> m).toMap
+  /** The methods `overrideMethodWithParameter` accepts, by upper-case name: http4s' registry. */
+  private[stir] val knownMethods: Map[String, Method] = Method.all.map(m => m.name -> m).toMap
 
   private val _extractMethod: Directive1[Method] =
     BasicDirectives.extract(_.request.method)

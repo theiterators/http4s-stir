@@ -135,7 +135,7 @@ object FormFieldDirectives {
   }
 
   private def multipartFieldsDecoder: EntityDecoder[IO, Vector[(String, String)]] =
-    EntityDecoder.multipart[IO].flatMapR { multipart =>
+    FileUploadDirectives.inMemoryMultipartDecoder.flatMapR { multipart =>
       val fields = multipart.parts.filter(part => part.filename.isEmpty && part.name.exists(_.nonEmpty)).toVector
       DecodeResult.success(fields.traverse(part => part.bodyText.compile.string.map(part.name.getOrElse("") -> _)))
     }
