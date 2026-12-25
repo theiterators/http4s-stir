@@ -117,11 +117,17 @@ instead. Other differences that remain:
   ignored).
 - `getFromResource` rejects a resource name that contains a `..` segment, a backslash or a NUL character, as Pekko does
   since 2.0. A name built from request input, such as `getFromResource(s"public/$name")`, could leave its prefix and
-  serve another file of a class-path folder (`/files/..%2Fapplication.conf`).
+  serve another file of a class-path folder (`/files/..%2Fapplication.conf`). The directory name given to
+  `getFromResourceDirectory` is checked too. There is no setting to turn the check off, so write such a fixed name
+  without the `..`.
 - http4s is 0.23.39. Line breaks in the data or comment of a `ServerSentEvent` can no longer start another field or event,
-  and a line break in its `eventType` or `id` fails the response stream; http4s 0.23.36 wrote them as they were.
+  as http4s 0.23.36 let them. A line break in its `eventType` or `id`, or a NUL in its `id`, fails the response stream,
+  after the 200 and any earlier events have been sent.
 - `entity(as[Multipart[IO]])` with http4s' decoder rejects a body with more than 50 parts (400), as http4s does since
   0.23.38. `formFields` and `fileUpload` still have no limit.
+- With http4s 0.23.39 Ember itself answers 400 to a request with a control character in a header value, no longer offers
+  the `h2c` upgrade, and by default limits a WebSocket message to 1024 fragments (`withMaxFragmentCount` on the
+  `WebSocketBuilder2` changes that).
 - `encodeResponseWith` and `decodeRequestWith` throw an `IllegalArgumentException` for a coding other than `gzip`,
   `deflate` and `identity`: when the route is built, or for each request (a 500) when nested in another directive. They
   treated any other one as `deflate`, so `encodeResponseWith(ContentCoding.br)` sent bytes no client could decode. For
