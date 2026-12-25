@@ -2,7 +2,19 @@ package pl.iterators.stir.server.directives
 
 import cats.effect.IO
 import cats.effect.unsafe.IORuntime
-import org.http4s.{ Charset, ContentCoding, EntityTag, Header, HttpDate, MediaType, RangeUnit, Response, Status, Uri }
+import org.http4s.{
+  Charset,
+  ContentCoding,
+  EntityTag,
+  Header,
+  HttpDate,
+  MediaType,
+  Method,
+  RangeUnit,
+  Response,
+  Status,
+  Uri
+}
 import org.http4s.headers.{
   `Accept-Encoding`,
   `Accept-Ranges`,
@@ -21,10 +33,11 @@ import org.http4s.headers.Range.SubRange
 import org.typelevel.ci._
 import org.scalatest.{ Inside, Inspectors }
 import pl.iterators.stir.impl.util._
-import pl.iterators.stir.server.{ Route, UnsatisfiableRangeRejection }
+import pl.iterators.stir.server.{ MethodRejection, Route, UnsatisfiableRangeRejection }
 
 import java.io.File
-import java.net.URLClassLoader
+import java.net.{ URL, URLClassLoader }
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.jar.{ JarEntry, JarOutputStream }
 import java.nio.file.{ Files => NioFiles, Path => NioPath, Paths }
 import java.time.{ LocalDate, ZoneOffset }
@@ -539,13 +552,43 @@ class FileAndResourceDirectivesSpec extends RoutingSpec with Inspectors with Ins
         }
       }
     }
-    "reject resource names containing a backslash or a NUL character" in {
-      Get() ~> getFromResource("subDirectory\\..\\sample.html") ~> check { handled shouldEqual false }
-      Get() ~> getFromResource("sample.html\u0000")             ~> check { handled shouldEqual false }
+    "not look up a resource name containing a '..' segment, a backslash or a NUL character" in {
+      val lookups = new ConcurrentLinkedQueue[String]
+      val loader = new ClassLoader(null) {
+        override def getResource(name: String): URL = { lookups.add(name); null }
+      }
+      Get() ~> getFromResource("sample.html", loader) ~> check { handled shouldEqual false }
+      lookups should contain("sample.html")
+      lookups.clear()
+      Seq("a/../b", "a\\b", "a\\..\\b", "a\u0000").foreach { name =>
+        withClue(name) {
+          Get() ~> getFromResource(name, loader) ~> check { handled shouldEqual false }
+          lookups shouldBe empty
+        }
+      }
+    }
+    "reject other methods for a suspicious resource name as for any other name" in {
+      Seq("nonExistingResource", "subDirectory/../sample.html").foreach { name =>
+        withClue(name) {
+          Post() ~> getFromResource(name) ~> check { rejections shouldEqual Seq(MethodRejection(Method.GET)) }
+        }
+      }
     }
     "serve resource names with a '.' segment or with dots inside a segment" in {
-      Get() ~> getFromResource("someDir/./fileA.txt") ~> check { handled shouldEqual true }
-      Get() ~> getFromResource("sample..html")        ~> check { handled shouldEqual false } // no such resource
+      val dir = NioFiles.createTempDirectory("stirDots")
+      val names = Seq("a..b.txt", "..hidden", "trailing..")
+      names.foreach(name => writeAllText(name, dir.resolve(name).toFile))
+      val loader = new URLClassLoader(Array(dir.toUri.toURL), null)
+      try (names ++ names.map("./" + _)).foreach { name =>
+          withClue(name) {
+            Get() ~> getFromResource(name, loader) ~> check { responseAs[String] shouldEqual name.stripPrefix("./") }
+          }
+        }
+      finally {
+        loader.close()
+        names.foreach(name => NioFiles.delete(dir.resolve(name)))
+        NioFiles.delete(dir)
+      }
     }
     "not serve a resource outside the prefix for a request with an encoded '/' in a path segment" in {
       val route = Route.seal(path("files" / Segment) { name => getFromResource(s"someDir/$name") })
@@ -719,6 +762,10 @@ class FileAndResourceDirectivesSpec extends RoutingSpec with Inspectors with Ins
   "getFromResourceDirectory" should {
     "reject requests to non-existing resources" in {
       Get("not/found") ~> getFromResourceDirectory("subDirectory") ~> check { handled shouldEqual false }
+    }
+    "reject requests when the directory name contains a '..' segment" in {
+      Get("/fileA.txt") ~> getFromResourceDirectory("someDir")                 ~> check { handled shouldEqual true }
+      Get("/fileA.txt") ~> getFromResourceDirectory("subDirectory/../someDir") ~> check { handled shouldEqual false }
     }
     val verify = check {
       mediaType shouldEqual MediaType.parse("application/pdf").getOrElse(fail("Media type could not be parsed"))

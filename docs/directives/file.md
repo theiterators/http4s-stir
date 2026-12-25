@@ -51,7 +51,7 @@ coalescing and limits). An empty file is served as is, without range support.
 
 ### getFromResource
 
-Completes GET requests with the content of the given classpath resource. If the resource cannot be found or read, the request is rejected, so a later route alternative can handle it. A second `Content-Type` argument replaces the content type derived from the resource name, as for `getFromFile`. Requests for resource "directories" are rejected, whether the name ends with `/`, names a directory on disk, or names a directory entry inside a jar. So are names that contain a `..` segment, a backslash or a NUL character, as in Pekko: a name built from request input (`getFromResource(s"public/$name")`) could otherwise leave its intended prefix. The directive does not know that prefix, so prefer `getFromResourceDirectory` for names that come from a request. `getFromResource(name, classLoader)` and `getFromResource(name, contentType, classLoader)` look the resource up through the given class loader instead of http4s' own, for deployments where the application's resources are not visible from the library's loader (Pekko's `classLoader` argument).
+Completes GET requests with the content of the given classpath resource. If the resource cannot be found or read, the request is rejected, so a later route alternative can handle it. A second `Content-Type` argument replaces the content type derived from the resource name, as for `getFromFile`. Requests for resource "directories" are rejected, whether the name ends with `/`, names a directory on disk, or names a directory entry inside a jar. So are names that contain a `..` segment, a backslash or a NUL character, as in Pekko: a name built from request input (`getFromResource(s"public/$name")`) could otherwise leave its intended prefix. The directive does not know that prefix, so prefer `getFromResourceDirectory` for names that come from a request. There is no setting to turn this check off (Pekko has `reject-unsafe-resource-names`). `getFromResource(name, classLoader)` and `getFromResource(name, contentType, classLoader)` look the resource up through the given class loader instead of http4s' own, for deployments where the application's resources are not visible from the library's loader (Pekko's `classLoader` argument).
 
 ```scala
 val route: Route = path("static" / "logo") {
@@ -75,7 +75,7 @@ val route: Route = pathPrefix("files") {
 
 ### getFromResourceDirectory
 
-Same as `getFromDirectory` except that files are served from the classpath rather than the filesystem. `getFromResourceDirectory(directoryName, classLoader)` uses the given class loader.
+Same as `getFromDirectory` except that files are served from the classpath rather than the filesystem. `getFromResourceDirectory(directoryName, classLoader)` uses the given class loader. A directory name with a `..` segment or a backslash serves nothing, as for `getFromResource`.
 
 ```scala
 val route: Route = pathPrefix("assets") {

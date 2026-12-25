@@ -168,7 +168,7 @@ trait FileAndResourceDirectives {
     getFromResource(resourceName, Some(classLoader))(resolver)
   private def serveResource(resourceName: String, contentType: Option[`Content-Type`], gzipped: Boolean,
       classLoader: Option[ClassLoader]): Route =
-    if (!resourceName.endsWith("/") && !isSuspiciousResourceName(resourceName))
+    if (!resourceName.endsWith("/"))
       get { ctx =>
         // http4s opens the resource's stream as soon as it builds the response, so the first response is only a
         // probe for the validators and is released at once; the content is opened again inside the inner route,
@@ -177,7 +177,10 @@ trait FileAndResourceDirectives {
         def open = StaticFile.fromResource[IO](resourceName, None, classloader = classLoader)
         // http4s recognises directories only on the file system; a directory entry in a jar would be served as an
         // empty body (Pekko rejects it through `JarEntry.isDirectory`)
-        isResourceDirectory(resourceName, classLoader).ifM(IO.pure(None), open.value).flatMap {
+        def isDirectory = isResourceDirectory(resourceName, classLoader)
+        // a name that may leave its intended prefix is treated as missing, without asking the class loader
+        val ignored = if (isSuspiciousResourceName(resourceName)) IO.pure(true) else isDirectory
+        ignored.ifM(IO.pure(None), open.value).flatMap {
           case None        => IO.pure(RouteResult.Rejected(Nil))
           case Some(probe) =>
             probe.body.take(1).compile.drain *> {
@@ -201,7 +204,7 @@ trait FileAndResourceDirectives {
             }
         }
       }
-    else reject // don't serve the content of resource "directories" or a name that may leave its intended prefix
+    else reject // don't serve the content of resource "directories"
 
   /**
    * Completes GET requests to a directory below one of the given directories with a listing of its contents,
