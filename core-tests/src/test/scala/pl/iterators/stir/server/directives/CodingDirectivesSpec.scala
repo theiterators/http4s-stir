@@ -409,13 +409,37 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
           UnsupportedRequestEncodingRejection(ContentCoding.identity))
       }
     }
-    "complete with 400 when sealed and the encoding is unknown" in {
+    "complete with 415 and the supported codings when sealed and the encoding is unknown" in {
       Post("/", "body")               ~> addHeader(`Content-Encoding`(ContentCoding.unsafeFromString("br"))) ~>
       Route.seal(decodeRequest(echo)) ~>
       check {
-        status shouldEqual Status.BadRequest
+        status shouldEqual Status.UnsupportedMediaType
+        header("Accept-Encoding").map(_.value) shouldEqual Some("gzip, deflate, identity")
         responseAs[String] shouldEqual
         "The request's Content-Encoding is not supported. Expected:\ngzip or deflate or identity"
+      }
+    }
+    "say that an unencoded body is not accepted when the route requires an encoded one" in {
+      val gzipOnly = Route.seal(decodeRequestWith(ContentCoding.gzip)(echo))
+      Post("/", "plain") ~> gzipOnly ~> check {
+        status shouldEqual Status.UnsupportedMediaType
+        header("Accept-Encoding").map(_.value) shouldEqual Some("gzip, identity;q=0")
+      }
+      Post("/", gzipped(text)) ~> addHeader(`Content-Encoding`(ContentCoding.gzip)) ~> gzipOnly ~> check {
+        responseAs[String] shouldEqual text
+        header("Accept-Encoding") shouldEqual None
+      }
+    }
+    "name each supported coding once, without its q-value and without a wildcard" in {
+      def accepts(name: String) = requestEncodedWith(ContentCoding.unsafeFromString(name))(completeOk)
+      val halfGzip = requestEncodedWith(ContentCoding.gzip.withQValue(QValue.unsafeFromString("0.5")))(completeOk)
+      Post("/", "plain") ~> Route.seal(accepts("Example") ~ accepts("*") ~ accepts("example") ~ halfGzip) ~> check {
+        status shouldEqual Status.UnsupportedMediaType
+        header("Accept-Encoding").map(_.value) shouldEqual Some("example, gzip, identity;q=0")
+      }
+      Post("/", "plain") ~> Route.seal(accepts("*")) ~> check {
+        status shouldEqual Status.UnsupportedMediaType
+        header("Accept-Encoding") shouldEqual None
       }
     }
     "complete with 400 when the compressed body is corrupt" in {

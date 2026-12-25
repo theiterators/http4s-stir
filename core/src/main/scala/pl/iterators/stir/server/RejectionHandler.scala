@@ -1,10 +1,12 @@
 package pl.iterators.stir.server
 
+import cats.data.NonEmptyList
 import cats.effect.IO
-import org.http4s.{ Header, Headers, MediaRange, MediaType, Response }
+import org.http4s.{ ContentCoding, Header, Headers, MediaRange, MediaType, QValue, Response }
 import org.http4s.Status._
-import org.http4s.headers.{ `Content-Type`, `WWW-Authenticate`, Allow }
+import org.http4s.headers.{ `Accept-Encoding`, `Content-Type`, `WWW-Authenticate`, Allow }
 import org.typelevel.ci._
+import pl.iterators.stir.impl.util._
 import pl.iterators.stir.marshalling.ToResponseMarshallable
 import pl.iterators.stir.server.directives.BasicDirectives
 
@@ -138,6 +140,19 @@ object RejectionHandler {
 
   private def rejectRequestEntityAndComplete(m: => ToResponseMarshallable) = complete(m)
 
+  /**
+   * The `Accept-Encoding` header of a 415 (RFC 9110, section 12.5.3). It implies that an unencoded body is accepted, so
+   * `identity` is refused when it is not supported. A supported coding named `*` is left out: there it means any coding.
+   */
+  private def acceptedRequestEncodings(supported: Seq[ContentCoding]): Headers = {
+    val codings =
+      supported.map(_.withQValue(QValue.One)).filterNot(_.coding == "*").distinctBy(_.coding.toRootLowerCase)
+    val identity = ContentCoding.identity
+    val refused = if (codings.exists(_.matches(identity))) Nil else List(identity.withQValue(QValue.Zero))
+    NonEmptyList.fromList(codings.toList)
+      .fold(Headers.empty)(accepted => Headers(`Accept-Encoding`(accepted.appendList(refused))))
+  }
+
   private def renderMediaRange(range: MediaRange): String = range match {
     case mediaType: MediaType => s"${mediaType.mainType}/${mediaType.subType}"
     case _                    => s"${range.mainType}/*"
@@ -270,9 +285,9 @@ object RejectionHandler {
           s"The request's Content-Type$unsupported is not supported.$expected"))
       }
       .handleAll[UnsupportedRequestEncodingRejection] { rejections =>
-        val supported = rejections.map(_.supported.coding).mkString(" or ")
-        rejectRequestEntityAndComplete((BadRequest,
-          "The request's Content-Encoding is not supported. Expected:\n" + supported))
+        val supported = rejections.map(_.supported)
+        rejectRequestEntityAndComplete((UnsupportedMediaType, acceptedRequestEncodings(supported),
+          "The request's Content-Encoding is not supported. Expected:\n" + supported.map(_.coding).mkString(" or ")))
       }
       .handle {
         case ExpectedWebSocketRequestRejection =>

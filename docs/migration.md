@@ -142,6 +142,8 @@ instead. Other differences that remain:
   - all lines of a repeated `If-Match` or `If-None-Match` header are read, not only the first;
   - an `If-Unmodified-Since` in the future no longer gives a `412`, an `If-Range` date has to be exactly the
     modification date, and the preconditions of `OPTIONS`, `TRACE` and `CONNECT` requests are ignored.
+- The default rejection handler answers an unsupported request `Content-Encoding` with `415 Unsupported Media Type` and
+  an `Accept-Encoding` header listing the supported codings (it was a plain `400 Bad Request`), as RFC 9110 defines.
 
 ## Behaviour changes in 0.7.1
 
