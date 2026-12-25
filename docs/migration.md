@@ -113,7 +113,8 @@ instead. Other differences that remain:
 ## Behaviour changes in 0.7.2
 
 - `conditional` evaluates a `QUERY` request like a `GET`, as RFC 10008 defines: a matching `If-None-Match` answers
-  `304 Not Modified` (it was `412 Precondition Failed`), and `If-Modified-Since` is honoured (it was ignored).
+  `304 Not Modified` (it was `412 Precondition Failed`), and `If-Modified-Since` and `If-Range` are honoured (they were
+  ignored).
 
 ## Behaviour changes in 0.7.1
 

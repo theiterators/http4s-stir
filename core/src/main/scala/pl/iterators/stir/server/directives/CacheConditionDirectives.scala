@@ -47,9 +47,9 @@ trait CacheConditionDirectives {
     extractRequest.flatMap { request =>
       mapInnerRoute { route =>
         val headers = request.headers
-        // RFC 10008, section 2.6: a conditional QUERY is evaluated like a GET
-        def isGetHeadOrQuery =
-          request.method == Method.GET || request.method == Method.HEAD || request.method == MethodDirectives.QUERY
+        // RFC 10008, sections 2.6 and 2.8: a conditional or range QUERY is evaluated like a GET
+        def isGetOrQuery = request.method == Method.GET || request.method == MethodDirectives.QUERY
+        def isGetHeadOrQuery = isGetOrQuery || request.method == Method.HEAD
         def unmodified(since: HttpDate): Boolean = lastModified.exists(lm => lm <= since && since <= now())
         def innerRouteWithRangeHeaderFilteredOut: Route = (mapRequest(_.removeHeader[Range]) & addResponseHeaders)(
           route)
@@ -77,7 +77,7 @@ trait CacheConditionDirectives {
           }
           else step5
         def step5: Route =
-          if (request.method == Method.GET && headers.get[Range].isDefined) headers.get[`If-Range`] match {
+          if (isGetOrQuery && headers.get[Range].isDefined) headers.get[`If-Range`] match {
             case Some(`If-Range`.ETag(tag)) if eTag.isDefined && !matches(eTag.get, tag, weakComparison = false) =>
               innerRouteWithRangeHeaderFilteredOut
             case Some(`If-Range`.LastModified(ims)) if lastModified.isDefined && !unmodified(ims) =>
