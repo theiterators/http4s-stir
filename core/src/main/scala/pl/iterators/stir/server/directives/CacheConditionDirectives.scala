@@ -18,9 +18,9 @@ trait CacheConditionDirectives {
 
   /**
    * Wraps its inner route with support for Conditional Requests as defined by
-   * http://tools.ietf.org/html/rfc7232: the algorithm of section 6 decides between `304 Not Modified`,
-   * `412 Precondition Failed` and running the inner route, and the `ETag` / `Last-Modified` headers are added to
-   * the response unless the inner route set them itself. A `QUERY` request is evaluated like a `GET`
+   * https://www.rfc-editor.org/rfc/rfc9110.html#section-13: the algorithm of section 13.2.2 decides between
+   * `304 Not Modified`, `412 Precondition Failed` and running the inner route, and the `ETag` / `Last-Modified` headers
+   * are added to the response unless the inner route set them itself. A `QUERY` request is evaluated like a `GET`
    * (https://www.rfc-editor.org/rfc/rfc10008.html#section-2.6).
    *
    * A successful response to a `PUT` does not get the headers, which describe the representation before the write; the
@@ -51,8 +51,10 @@ trait CacheConditionDirectives {
     extractRequest.flatMap { request =>
       mapInnerRoute { route =>
         val headers = request.headers
-        val ifMatch = tagsOfAllLines(headers)(_.get[`If-Match`].map(_.tags))
-        val ifNoneMatch = tagsOfAllLines(headers)(_.get[`If-None-Match`].map(_.tags))
+        // a `*` line next to a line of tags is not valid; both headers then take the reading that refuses more writes
+        val ifMatch = tagsOfAllLines(headers)(_.get[`If-Match`].map(_.tags))(_ |+| _)
+        val ifNoneMatch =
+          tagsOfAllLines(headers)(_.get[`If-None-Match`].map(_.tags))((a, b) => (a, b).mapN(_ concatNel _))
         // RFC 10008, sections 2.6 and 2.8: a conditional or range QUERY is evaluated like a GET
         def isGetOrQuery = request.method == Method.GET || request.method == MethodDirectives.QUERY
         def isGetHeadOrQuery = isGetOrQuery || request.method == Method.HEAD
@@ -119,11 +121,12 @@ object CacheConditionDirectives extends CacheConditionDirectives {
 
   /**
    * The tags of all lines of an `If-Match` or `If-None-Match` header, which http4s reads only the first line of. `None`
-   * tags stand for `*`; next to a list of tags in another line it wins.
+   * tags stand for `*`.
    */
-  private def tagsOfAllLines(headers: Headers)(
-      tags: Headers => Option[Option[NonEmptyList[EntityTag]]]): Option[Option[NonEmptyList[EntityTag]]] =
-    headers.headers.flatMap(line => tags(Headers(line))).reduceOption((a, b) => (a, b).mapN(_ concatNel _))
+  private def tagsOfAllLines(headers: Headers)(tags: Headers => Option[Option[NonEmptyList[EntityTag]]])(
+      combine: (Option[NonEmptyList[EntityTag]], Option[NonEmptyList[EntityTag]]) => Option[NonEmptyList[EntityTag]])
+      : Option[Option[NonEmptyList[EntityTag]]] =
+    headers.headers.flatMap(line => tags(Headers(line))).reduceOption(combine)
 
   private def withDefaultHeaders(response: Response[IO], eTag: Option[EntityTag],
       lastModified: Option[HttpDate]): Response[IO] = {

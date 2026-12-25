@@ -266,8 +266,13 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
         }
       }
       val written = new AtomicBoolean(false)
-      Put() ~> addHeader(`If-None-Match`.`*`) ~> conditional(timestamp) { complete(IO(written.set(true)).as("")) } ~>
-      check { status shouldEqual Status.PreconditionFailed }
+      Seq(Method.PUT, Method.POST, Method.PATCH, Method.DELETE).foreach { method =>
+        withClue(method) {
+          Request[IO](method)                                               ~> addHeader(`If-None-Match`.`*`) ~>
+          conditional(timestamp) { complete(IO(written.set(true)).as("")) } ~>
+          check { status shouldEqual Status.PreconditionFailed }
+        }
+      }
       written.get shouldEqual false
     }
     "ignore If-None-Match: * when neither an ETag nor a modification date is known" in {
@@ -302,6 +307,22 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
         status shouldEqual Status.PreconditionFailed
       }
     }
+    "not let an If-Match: * line override the tags of another line" in {
+      Seq(Seq("\"old\"", "*"), Seq("*", "\"old\"")).foreach { lines =>
+        withClue(lines) {
+          withLines(Put(), lines.map("If-Match" -> _): _*) ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.PreconditionFailed
+          }
+        }
+      }
+      Seq(Seq("\"fresh\"", "*"), Seq("*", "*")).foreach { lines =>
+        withClue(lines) {
+          withLines(Put(), lines.map("If-Match" -> _): _*) ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.Ok
+          }
+        }
+      }
+    }
     "compare If-Unmodified-Since with the modification date only, also when it is in the future" in {
       val future = HttpDate.unsafeFromEpochSecond(System.currentTimeMillis() / 1000 + 86400)
       Seq(Method.GET, Method.HEAD, Method.PUT).foreach { method =>
@@ -319,6 +340,15 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
             responseAs[String] shouldEqual "false"
           }
         }
+      }
+    }
+    "filter out a Range header if the date of If-Range is the modification date but still in the future" in {
+      val future = HttpDate.unsafeFromEpochSecond(System.currentTimeMillis() / 1000 + 86400)
+      val route = (conditional(future) & optionalHeaderValueByType[Range]) { range =>
+        complete(range.isDefined.toString)
+      }
+      Get() ~> addHeaders(`If-Range`.LastModified(future): `If-Range`, Range(0, 10)) ~> route ~> check {
+        responseAs[String] shouldEqual "false"
       }
     }
     // RFC 9110, section 9.3.4: they describe the representation before the write
@@ -357,12 +387,14 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
     }
     // RFC 9110, section 13.2.1
     "ignore preconditions on methods that do not select a representation" in {
-      Seq(Method.OPTIONS, Method.TRACE).foreach { method =>
+      Seq(Method.OPTIONS, Method.TRACE, Method.CONNECT).foreach { method =>
         Seq("If-None-Match" -> "*", "If-None-Match" -> "\"fresh\"", "If-Match" -> "\"old\"",
           "If-Unmodified-Since" -> "Thu, 01 Jan 1970 00:00:01 GMT").foreach { precondition =>
           withClue((method, precondition)) {
             withLines(Request[IO](method), precondition) ~> taggedAndTimestamped ~> check {
               status shouldEqual Status.Ok
+              header[ETag] shouldEqual Some(ETag(tag))
+              header[`Last-Modified`] shouldEqual Some(`Last-Modified`(timestamp))
             }
           }
         }
