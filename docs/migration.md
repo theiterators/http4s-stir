@@ -139,9 +139,12 @@ instead. Other differences that remain:
     describe the resource before the write. Set the new ones in the inner route if clients need them;
   - with only a date, `If-None-Match: *` matches (`412` for a `PUT`, which used to run the inner route; `304` for a
     `GET`), and an `If-None-Match` with tags takes precedence over `If-Modified-Since`;
-  - all lines of a repeated `If-Match` or `If-None-Match` header are read, not only the first;
+  - all lines of a repeated `If-Match` or `If-None-Match` header are read, not only the first. If one line is `*` and
+    another lists tags, which no valid request does, an `If-Match` goes by the tags and an `If-None-Match` by the `*`;
+    Pekko goes by the first line;
   - an `If-Unmodified-Since` in the future no longer gives a `412`, an `If-Range` date has to be exactly the
-    modification date, and the preconditions of `OPTIONS`, `TRACE` and `CONNECT` requests are ignored.
+    modification date, and the preconditions of `OPTIONS`, `TRACE` and `CONNECT` requests are ignored (Pekko evaluates
+    those of a `CONNECT`).
 - The default rejection handler answers an unsupported request `Content-Encoding` with `415 Unsupported Media Type` and
   an `Accept-Encoding` header listing the supported codings, as RFC 9110 defines and Pekko's development version does. It
   was a plain `400 Bad Request`, which released versions of Pekko still answer.
