@@ -1,6 +1,7 @@
 package pl.iterators.stir.server.directives
 
-import org.http4s.{ Header, Headers, Method, Status }
+import cats.data.NonEmptyList
+import org.http4s.{ Header, Headers, Method, Status, Uri }
 import org.http4s.headers.{ `Access-Control-Request-Method`, `Content-Length`, Origin }
 import org.typelevel.ci._
 import pl.iterators.stir.server._
@@ -31,7 +32,8 @@ trait CorsDirectives {
    * A pre-flight request is answered here, so put this directive outside the ones that reject an `OPTIONS` request,
    * such as `get`. Other requests with an `Origin` header run the inner route and get the CORS headers added to the
    * response. A request the settings don't allow is rejected with a [[CorsRejection]] for each cause
-   * (`400 Bad Request` when sealed) and doesn't run the inner route. Every response gets a `Vary: Origin`.
+   * (`400 Bad Request` when sealed) and doesn't run the inner route. The responses to pre-flight requests and those of
+   * the inner route get a `Vary: Origin`.
    *
    * Only the responses of the inner route get the headers. For browsers to read error responses too, handle rejections
    * and exceptions inside, for example with `Route.seal`.
@@ -102,8 +104,26 @@ object CorsDirectives extends CorsDirectives {
   private val corsHeaderNames: Set[CIString] =
     Set(AllowOrigin, AllowCredentials, AllowMethods, AllowHeaders, ExposeHeaders, MaxAge)
 
-  /** http4s' parser throws a `NumberFormatException` for a port that is no `Int`. */
-  private def originOf(headers: Headers): Option[Origin] = Try(headers.get[Origin]).toOption.flatten
+  /**
+   * http4s' parser throws a `NumberFormatException` for a port that is no `Int`. It also fails for a host name that
+   * starts with an IP address, such as `10.0.0.1.example.com`. Anyone can have a page there, so it must not count as a
+   * request without an origin.
+   */
+  private def originOf(headers: Headers): Option[Origin] =
+    headers.headers.find(_.name == ci"Origin").flatMap { header =>
+      Try(Origin.parse(header.value).toOption).toOption.flatten.orElse(namedOrigin(header.value))
+    }
+
+  private def namedOrigin(value: String): Option[Origin] = {
+    val (scheme, afterScheme) = value.span(_ != ':')
+    val (name, afterName) = afterScheme.stripPrefix("://").span(_ != ':')
+    val port = afterName.drop(1)
+    for {
+      validScheme <- Uri.Scheme.fromString(scheme).toOption
+      if afterScheme.startsWith("://") && name.nonEmpty && !name.contains(' ')
+      validPort <- if (afterName.isEmpty) Some(None) else port.toIntOption.filter(_ >= 0).map(Some(_))
+    } yield Origin.HostList(NonEmptyList.one(Origin.Host(validScheme, Uri.RegName(name), validPort)))
+  }
 
   private def isList(origin: Origin): Boolean = origin match {
     case Origin.HostList(hosts) => hosts.tail.nonEmpty

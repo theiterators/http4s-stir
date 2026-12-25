@@ -42,8 +42,9 @@ whose signatures differ:
   and log level), so `logRequest("marker")` does not compile (see the debugging directives).
 - CORS: `cors` is one of the `Directives`, where Pekko has a separate module. `CorsSettings.default` replaces the
   configuration file and doesn't allow credentials, which Pekko's defaults do. The settings take http4s'
-  `Origin.Host`, `CIString` header names and a `FiniteDuration`. There is no `corsRejectionHandler`, because
-  `RejectionHandler.default` handles a `CorsRejection`.
+  `Origin.Host`, `CIString` header names and a `FiniteDuration`, and `CorsRejection.InvalidOrigin` holds an `Origin`.
+  There is no `corsRejectionHandler`, because `RejectionHandler.default` handles a `CorsRejection`. Drop the import of
+  `CorsDirectives._`: next to the one of `Directives._` it makes `cors` ambiguous.
 - `listDirectoryContents` takes stir's implicit `DirectoryRenderer`, not Pekko's `DirectoryRenderer` marshaller.
 
 ## What is not implemented
@@ -116,6 +117,8 @@ instead. Other differences that remain:
 
 ## Behaviour changes in 0.7.2
 
+- `Directives` has a new member, `cors`. A class that extends `Directives` and defines a `cors` of its own without
+  parameters no longer compiles; rename it.
 - `conditional` evaluates a `QUERY` request like a `GET`, as RFC 10008 defines: a matching `If-None-Match` answers
   `304 Not Modified` (it was `412 Precondition Failed`), and `If-Modified-Since` and `If-Range` are honoured (they were
   ignored).

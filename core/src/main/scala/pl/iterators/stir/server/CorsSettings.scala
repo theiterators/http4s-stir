@@ -10,15 +10,17 @@ import scala.concurrent.duration._
  *
  * @param allowGenericHttpRequests whether a request that is not a CORS request (it has no `Origin` header, or one that
  *                                 is not valid) reaches the inner route. Otherwise it is rejected. Default: `true`
- * @param allowCredentials         whether browsers may send credentials (cookies, HTTP authentication, client
- *                                 certificates) and let the page read the response. Only allow them together with a
- *                                 list of trusted origins: with `HttpOriginMatcher.*` every website a user visits could
- *                                 read what the user can. Default: `false` (Pekko: `true`)
+ * @param allowCredentials         whether a page may read the response to a request with credentials (cookies, HTTP
+ *                                 authentication, client certificates), and send such a request if it needs a
+ *                                 pre-flight. Only allow them together with a list of trusted origins: with
+ *                                 `HttpOriginMatcher.*` every website a user visits could read what the user can.
+ *                                 Default: `false` (Pekko: `true`)
  * @param allowedOrigins           the origins a request may come from. A request from any other one is rejected.
  *                                 Default: `HttpOriginMatcher.*`
- * @param allowedHeaders           the headers a request may carry. With `HttpHeaderRange.*` a pre-flight response
- *                                 repeats the ones the browser asked for. Default: `HttpHeaderRange.*`
- * @param allowedMethods           the methods a request may use. Default: `GET`, `POST`, `HEAD` and `OPTIONS`
+ * @param allowedHeaders           the headers a pre-flight request may ask for. With `HttpHeaderRange.*` the response
+ *                                 repeats them. Default: `HttpHeaderRange.*`
+ * @param allowedMethods           the methods a pre-flight request may ask for. Default: `GET`, `POST`, `HEAD` and
+ *                                 `OPTIONS`
  * @param exposedHeaders           the response headers the page may read besides the ones it always can. Default: none
  * @param maxAge                   how long browsers may cache a pre-flight response, `None` for their own default.
  *                                 Default: 30 minutes
@@ -39,6 +41,17 @@ final class CorsSettings private (
   def withAllowedMethods(newValue: Seq[Method]): CorsSettings = copy(allowedMethods = newValue)
   def withExposedHeaders(newValue: Seq[CIString]): CorsSettings = copy(exposedHeaders = newValue)
   def withMaxAge(newValue: Option[FiniteDuration]): CorsSettings = copy(maxAge = newValue)
+
+  override def toString: String = {
+    val headers = allowedHeaders match {
+      case HttpHeaderRange.*              => "*"
+      case HttpHeaderRange.Default(names) => names.mkString(", ")
+    }
+    s"CorsSettings(allowGenericHttpRequests=$allowGenericHttpRequests, allowCredentials=$allowCredentials, " +
+    s"allowedOrigins=$allowedOrigins, allowedHeaders=$headers, " +
+    s"allowedMethods=${allowedMethods.map(_.name).mkString(", ")}, exposedHeaders=${exposedHeaders.mkString(", ")}, " +
+    s"maxAge=$maxAge)"
+  }
 
   private def copy(
       allowGenericHttpRequests: Boolean = allowGenericHttpRequests,

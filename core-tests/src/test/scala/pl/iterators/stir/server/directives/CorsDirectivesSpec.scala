@@ -79,6 +79,14 @@ class CorsDirectivesSpec extends RoutingSpec {
     }
   }
 
+  "CorsSettings" should {
+    "be printed with their values" in {
+      onlyExample.withAllowedHeaders(HttpHeaderRange(ci"X-Token")).withMaxAge(None).toString shouldBe
+      "CorsSettings(allowGenericHttpRequests=true, allowCredentials=false, allowedOrigins=http://example.com, " +
+      "allowedHeaders=X-Token, allowedMethods=GET, POST, HEAD, OPTIONS, exposedHeaders=, maxAge=None)"
+    }
+  }
+
   "The cors(settings) directive" should {
     for {
       credentials <- Seq(true, false)
@@ -155,6 +163,40 @@ class CorsDirectivesSpec extends RoutingSpec {
         request ~> route(onlyExample.withAllowGenericHttpRequests(false)) ~> check {
           rejection shouldBe CorsRejection(Malformed)
         }
+      }
+    }
+
+    // http4s' parser fails for these, and any page can have such an origin
+    "check an origin whose host name starts with an IP address" in {
+      for {
+        (value, host) <- Seq(
+          "https://1.2.3.4.evil.com" -> httpHost("1.2.3.4.evil.com", Uri.Scheme.https),
+          "http://10.0.0.1.nip.io:3000" -> httpHost("10.0.0.1.nip.io").copy(port = Some(3000)))
+      } withClue(value) {
+        val request = Get() ~> addHeader(Header.Raw(ci"Origin", value))
+        request             ~> cors(onlyExample) { fail("the inner route runs") } ~> check {
+          rejection shouldBe CorsRejection(InvalidOrigin(originOf(host)))
+        }
+        request ~!> Route.seal(route(onlyExample)) ~> check { status shouldBe Status.BadRequest }
+
+        val allowed = withCredentials.withAllowedOrigins(HttpOriginMatcher(host))
+        request ~> route(allowed) ~> check {
+          status shouldBe exampleStatus
+          header("Access-Control-Allow-Origin").map(_.value) shouldBe Some(value)
+        }
+        request.withMethod(Method.OPTIONS) ~> addHeader(`Access-Control-Request-Method`(Method.GET)) ~> cors(allowed) {
+          fail("the inner route runs")
+        } ~> check {
+          status shouldBe Status.Ok
+          header("Access-Control-Allow-Origin").map(_.value) shouldBe Some(value)
+        }
+      }
+    }
+
+    "answer only an OPTIONS request as a pre-flight request" in {
+      get(exampleOrigin) ~> addHeader(`Access-Control-Request-Method`(Method.GET)) ~> route(settings) ~> check {
+        responseAs[String] shouldBe actual
+        corsHeaders shouldBe List(vary)
       }
     }
 

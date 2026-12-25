@@ -49,18 +49,19 @@ val route: Route =
 | A request without a valid `Origin` | Runs the inner route and gets no CORS headers, or is rejected with `allowGenericHttpRequests = false`. |
 | A request the settings don't allow | Rejected with a `CorsRejection`. The inner route doesn't run. |
 
-Three things to keep in mind when placing the directive:
+Four things to keep in mind when placing the directive:
 
 - Put it outside `get`, `post` and the other method directives. They reject the `OPTIONS` pre-flight request before `cors` sees it.
 - Only the responses of the inner route get the headers. Without `Route.seal` (or `handleRejections` and `handleExceptions`) inside `cors`, a page can't read the status or the body of a 404 or a 500.
 - Browsers also send `Origin` with a `POST`, `PUT`, `PATCH` or `DELETE` to the page's own origin. If the application serves pages that call the route, add its own origin to the allowed ones.
+- Don't nest `cors`. The outer one answers every pre-flight request and replaces the headers of the inner one. For different settings per path, put them next to each other.
 
 ### Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `allowedOrigins` | `HttpOriginMatcher.*` | The origins a request may come from. |
-| `allowCredentials` | `false` | Whether browsers may send cookies, HTTP authentication or client certificates. |
+| `allowCredentials` | `false` | Whether a page may read the response to a request with cookies, HTTP authentication or client certificates, and send such a request if it needs a pre-flight. |
 | `allowedMethods` | `GET`, `POST`, `HEAD`, `OPTIONS` | The methods a pre-flight request may ask for. |
 | `allowedHeaders` | `HttpHeaderRange.*` | The request headers a pre-flight request may ask for, for example `HttpHeaderRange(ci"Content-Type", ci"X-Token")`. |
 | `exposedHeaders` | none | The response headers a page may read besides the [safelisted ones](https://fetch.spec.whatwg.org/#cors-safelisted-response-header-name). |
@@ -90,7 +91,7 @@ Every response of the inner route gets `Vary: Origin`, including the ones to req
 
 ### Rejections
 
-A request that isn't allowed is rejected with a `CorsRejection` for each cause: `Malformed`, `InvalidOrigin`, `InvalidMethod` or `InvalidHeaders`. The default rejection handler answers `400 Bad Request` and names the causes. To answer differently, handle the rejection outside `cors`:
+A request that isn't allowed is rejected with a `CorsRejection` for each cause: `Malformed`, `InvalidOrigin`, `InvalidMethod` or `InvalidHeaders`. The default rejection handler answers `400 Bad Request` and names the causes. `route.toHttpRoutes` passes a rejected request on to the next http4s routes, so seal the route if they must not get it. To answer differently, handle the rejection outside `cors`:
 
 ```scala
 import org.http4s.Status

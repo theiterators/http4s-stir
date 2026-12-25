@@ -83,6 +83,7 @@ class HttpOriginMatcherSpec extends AnyWordSpec with Matchers with Inspectors {
         "http://sub.abc.com", // must compare the port
         "http://abc.test.com", // no wildcard
         "https://test.uk.co", // the domain itself is not a sub-domain
+        "https://.test.uk.co",
         "https://eviltest.uk.co", // the suffix starts at a dot
         "https://sub.test.uk.co.evil.com",
         "http://subabc.com",
@@ -97,6 +98,17 @@ class HttpOriginMatcherSpec extends AnyWordSpec with Matchers with Inspectors {
       val matcher = HttpOriginMatcher(host("https://Test.com"), host("https://*.Example.com"))
       matcher.matches(host("https://test.COM")) shouldBe true
       matcher.matches(host("https://API.example.COM")) shouldBe true
+    }
+
+    "match an IP address that is given as a name" in {
+      Seq("127.0.0.1" -> "http://127.0.0.1", "[::1]" -> "http://[::1]", "[0:0::1]" -> "http://[::1]").foreach {
+        case (name, origin) =>
+          withClue(name) {
+            val allowed = Origin.Host(Uri.Scheme.http, Uri.RegName(name))
+            HttpOriginMatcher(allowed).matches(host(origin)) shouldBe true
+            HttpOriginMatcher.strict(allowed).matches(host(origin)) shouldBe true
+          }
+      }
     }
 
     "not match a wildcard against an IP address" in {
