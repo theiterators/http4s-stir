@@ -94,7 +94,7 @@ class HostDirectivesSpec extends AnyFreeSpec with GenericRoutingSpec {
       }
     }
     "reads the host of an HTTP/2 request, which brings it as :authority in the URI and no Host header" in {
-      // what a backend that keeps :authority hands the route (Ember 0.23.36 drops it, see host-and-scheme.md)
+      // what a backend that keeps :authority hands the route (Ember 0.23.39 drops it, see host-and-scheme.md)
       Request[IO](Method.GET, Uri.unsafeFromString("http://example.com:8443/x"), HttpVersion.`HTTP/2`) ~>
       host("example.com")(extractHost(echoComplete))                                                   ~> check { responseAs[String] shouldEqual "example.com" }
     }

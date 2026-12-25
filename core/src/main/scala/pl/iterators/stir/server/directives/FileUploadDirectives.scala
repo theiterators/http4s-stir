@@ -1,12 +1,21 @@
 package pl.iterators.stir.server.directives
 
+import cats.data.EitherT
 import cats.effect.{ IO, Outcome }
 import cats.syntax.all._
 import fs2.Stream
 import fs2.io.file.{ Files, Path }
-import org.http4s.{ EmptyBody, EntityDecoder, MediaType }
+import org.http4s.{
+  DecodeFailure,
+  DecodeResult,
+  EmptyBody,
+  EntityDecoder,
+  InvalidMessageBodyFailure,
+  MediaRange,
+  MediaType
+}
 import org.http4s.headers.`Content-Type`
-import org.http4s.multipart.{ Multipart, Part }
+import org.http4s.multipart.{ Boundary, Multipart, MultipartParser, Part }
 import pl.iterators.stir.server._
 
 import java.io.File
@@ -59,7 +68,7 @@ trait FileUploadDirectives {
    * @group fileupload
    */
   def fileUpload(fieldName: String): Directive1[(FileInfo, Stream[IO, Byte])] =
-    entity(as[Multipart[IO]]).flatMap { formData =>
+    entity(inMemoryMultipartDecoder).flatMap { formData =>
       formData.parts.find(part => part.name.contains(fieldName) && part.filename.isDefined) match {
         case Some(part) => provide((fileInfo(part), part.body))
         case None       => reject(MissingFormFieldRejection(fieldName)): Directive1[(FileInfo, Stream[IO, Byte])]
@@ -201,6 +210,27 @@ object FileUploadDirectives extends FileUploadDirectives {
    * fiber per part, so the cap is a cheap guard against a client opening thousands of them.
    */
   val MaxParts: Int = 1000
+
+  /**
+   * http4s' `EntityDecoder.multipart` without its limit of 50 parts (since 0.23.38; a body with more fails), which
+   * `fileUpload` and the form field directives do not have.
+   */
+  private[stir] val inMemoryMultipartDecoder: EntityDecoder[IO, Multipart[IO]] =
+    EntityDecoder.decodeBy(MediaRange.`multipart/*`) { media =>
+      media.contentType.flatMap(_.mediaType.extensions.get("boundary")).map(Boundary(_)) match {
+        case Some(boundary) =>
+          val parts =
+            MultipartParser.parseToPartsStream[IO](boundary, limit = PartHeadersLimit, maxParts = Int.MaxValue,
+              failOnLimit = true)
+          EitherT(media.body.through(parts).compile.toVector.map(Multipart[IO](_, boundary))
+            .attemptNarrow[DecodeFailure])
+        case None =>
+          DecodeResult.failureT(InvalidMessageBodyFailure("Missing boundary extension to Content-Type"))
+      }
+    }
+
+  /** http4s' default for the bytes of headers a part may have. */
+  private val PartHeadersLimit: Int = 1024
 
   /**
    * The size above which `storeUploadedFile(s)` and `fileUploadAll` spool a part to a temporary file while the body

@@ -94,7 +94,7 @@ instead. Other differences that remain:
 - `extractUri` gives the request URI as received (relative under HTTP/1); Pekko gives the effective, absolute URI.
 - An empty file is served with the `Content-Type` of its extension; Pekko sends an empty entity without one.
 - Over Ember's HTTP/2 a request carrying its host only in `:authority` (prior knowledge, HTTP/2 over TLS) has no host
-  for the host directives (`extractHost` gives `""`, `host(...)` rejects): Ember 0.23.36 drops `:authority`.
+  for the host directives (`extractHost` gives `""`, `host(...)` rejects): Ember 0.23.39 drops `:authority`.
 - A request whose URI authority and `Host` header disagree is answered 400 by Pekko; stir names no host for it
   (`extractHost` gives `""`, so `host(...)` rejects).
 - `extractClientIP` skips an `X-Forwarded-For` whose first entry is not an address (`unknown`) and goes on to
@@ -118,6 +118,10 @@ instead. Other differences that remain:
 - `getFromResource` rejects a resource name that contains a `..` segment, a backslash or a NUL character, as Pekko does
   since 2.0. A name built from request input, such as `getFromResource(s"public/$name")`, could leave its prefix and
   serve another file of a class-path folder (`/files/..%2Fapplication.conf`).
+- http4s is 0.23.39. Line breaks in the data or comment of a `ServerSentEvent` can no longer start another field or event,
+  and a line break in its `eventType` or `id` fails the response stream; http4s 0.23.36 wrote them as they were.
+- `entity(as[Multipart[IO]])` with http4s' decoder rejects a body with more than 50 parts (400), as http4s does since
+  0.23.38. `formFields` and `fileUpload` still have no limit.
 
 ## Behaviour changes in 0.7.1
 

@@ -8,6 +8,7 @@ import org.http4s.{ Headers, MediaType, Request, Response, Status }
 import org.http4s.headers.{ `Content-Disposition`, `Content-Type` }
 import org.http4s.multipart.{ Multipart, Multiparts, Part }
 import org.typelevel.ci._
+import org.scalatest.Inside
 import org.scalatest.concurrent.Eventually._
 import org.scalatest.time.{ Seconds, Span }
 import pl.iterators.stir.server._
@@ -17,7 +18,7 @@ import scala.concurrent.duration._
 import java.util.concurrent.atomic.AtomicInteger
 import java.nio.file.{ Files => NioFiles }
 
-class FileUploadDirectivesSpec extends RoutingSpec {
+class FileUploadDirectivesSpec extends RoutingSpec with Inside {
   override implicit def runtime: IORuntime = IORuntime.global
 
   def bytes(content: String): Stream[IO, Byte] = Stream.emits(content.getBytes("UTF-8")).covary[IO]
@@ -57,6 +58,18 @@ class FileUploadDirectivesSpec extends RoutingSpec {
           complete(mediaType(info) + ":" + content)
         }
       } ~> check { responseAs[String] shouldEqual "application/octet-stream:abc" }
+    }
+    "reject a multipart body without a boundary" in {
+      Post("/", "abc").withContentType(`Content-Type`(MediaType.multipart.`form-data`)) ~>
+      fileUpload("file") { _ => completeOk }                                            ~> check {
+        inside(rejection) { case MalformedRequestContentRejection(message, _) => message should include("boundary") }
+      }
+    }
+    "find a part beyond the 50th" in {
+      val parts = (1 to 60).map(i => textPart(s"file$i", s"$i.txt", s"content $i"))
+      upload(parts: _*) ~> fileUpload("file55") { case (info, _) => complete(info.fileName) } ~> check {
+        responseAs[String] shouldEqual "55.txt"
+      }
     }
     "reject with MissingFormFieldRejection when no part has the field name" in {
       upload(textPart("other", "a.txt", "abc")) ~> fileUpload("file") { _ => completeOk } ~> check {

@@ -337,6 +337,16 @@ class FormFieldDirectivesSpec extends RoutingSpec {
   }
 
   "The 'formFields' extraction directive with a multipart form" should {
+    "read every field of a form with more than 50 parts" in {
+      val fields = (1 to 60).map(i => s"field$i" -> i.toString)
+      multipartForm(fields: _*) ~> formFields("field1", "field60") { (first, last) => complete(first + last) } ~>
+      check {
+        responseAs[String] shouldEqual "160"
+      }
+      multipartForm(fields: _*) ~> formFieldMap { fields => complete(fields.size.toString) } ~> check {
+        responseAs[String] shouldEqual "60"
+      }
+    }
     "properly extract the value of multipart form fields" in {
       multipartForm("firstName" -> "Mike", "age" -> "42") ~> {
         formFields("firstName", "age".as[Int], "sex".optional, "VIP".withDefault(false)) { (firstName, age, sex, vip) =>
