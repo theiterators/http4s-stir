@@ -134,6 +134,14 @@ instead. Other differences that remain:
   a route that encodes its response itself, use `responseEncodingAccepted(ContentCoding.br)`.
 - `x-gzip` is the same coding as `gzip` (RFC 9110): `decodeRequest` decodes a body with `Content-Encoding: x-gzip` (it
   was rejected with a 400), and `encodeResponse` compresses for a client that sends `Accept-Encoding: x-gzip`.
+- `conditional` follows RFC 9110 in more cases, as Pekko's development version does:
+  - a successful response to a `PUT` no longer gets the `ETag` and `Last-Modified` given to the directive, which
+    describe the resource before the write. Set the new ones in the inner route if clients need them;
+  - with only a date, `If-None-Match: *` matches (`412` for a `PUT`, which used to run the inner route; `304` for a
+    `GET`), and an `If-None-Match` with tags takes precedence over `If-Modified-Since`;
+  - all lines of a repeated `If-Match` or `If-None-Match` header are read, not only the first;
+  - an `If-Unmodified-Since` in the future no longer gives a `412`, an `If-Range` date has to be exactly the
+    modification date, and the preconditions of `OPTIONS`, `TRACE` and `CONNECT` requests are ignored.
 
 ## Behaviour changes in 0.7.1
 
