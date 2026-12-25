@@ -526,6 +526,32 @@ class FileAndResourceDirectivesSpec extends RoutingSpec with Inspectors with Ins
     "reject requests to directory resources with trailing slash" in {
       Get() ~> getFromResource("someDir/") ~> check { handled shouldEqual false }
     }
+    "reject resource names containing a '..' segment" in {
+      val html = `Content-Type`(MediaType.text.html)
+      val loader = getClass.getClassLoader
+      // the test class path is a folder, where the first name resolves to sample.html
+      Seq("subDirectory/../sample.html", "../sample.html", "subDirectory/..", "..").foreach { name =>
+        withClue(name) {
+          Get() ~> getFromResource(name)               ~> check { handled shouldEqual false }
+          Get() ~> getFromResource(name, html)         ~> check { handled shouldEqual false }
+          Get() ~> getFromResource(name, loader)       ~> check { handled shouldEqual false }
+          Get() ~> getFromResource(name, html, loader) ~> check { handled shouldEqual false }
+        }
+      }
+    }
+    "reject resource names containing a backslash or a NUL character" in {
+      Get() ~> getFromResource("subDirectory\\..\\sample.html") ~> check { handled shouldEqual false }
+      Get() ~> getFromResource("sample.html\u0000")             ~> check { handled shouldEqual false }
+    }
+    "serve resource names with a '.' segment or with dots inside a segment" in {
+      Get() ~> getFromResource("someDir/./fileA.txt") ~> check { handled shouldEqual true }
+      Get() ~> getFromResource("sample..html")        ~> check { handled shouldEqual false } // no such resource
+    }
+    "not serve a resource outside the prefix for a request with an encoded '/' in a path segment" in {
+      val route = Route.seal(path("files" / Segment) { name => getFromResource(s"someDir/$name") })
+      Get("/files/fileA.txt") ~!> route        ~> check { status shouldEqual Status.Ok }
+      Get("/files/..%2Fsample.html") ~!> route ~> check { status shouldEqual Status.NotFound }
+    }
     "let the next alternative handle the request when the resource is missing" in {
       Get() ~> (getFromResource("nonExistingResource") ~ complete("fallback")) ~> check {
         responseAs[String] shouldEqual "fallback"

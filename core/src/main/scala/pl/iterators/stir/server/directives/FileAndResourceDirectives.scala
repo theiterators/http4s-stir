@@ -123,6 +123,9 @@ trait FileAndResourceDirectives {
   /**
    * Completes GET requests with the content of the given class-path resource.
    * If the resource cannot be found or read the Route rejects the request, so a later alternative can handle it.
+   * So it does if the name contains a `..` segment, a backslash or a NUL character, as in Pekko: a name built from
+   * request input could otherwise resolve to a resource outside its intended prefix. The directive does not know that
+   * prefix; `getFromResourceDirectory` serves only resources below the given directory.
    *
    * @group fileandresource
    */
@@ -165,7 +168,7 @@ trait FileAndResourceDirectives {
     getFromResource(resourceName, Some(classLoader))(resolver)
   private def serveResource(resourceName: String, contentType: Option[`Content-Type`], gzipped: Boolean,
       classLoader: Option[ClassLoader]): Route =
-    if (!resourceName.endsWith("/"))
+    if (!resourceName.endsWith("/") && !isSuspiciousResourceName(resourceName))
       get { ctx =>
         // http4s opens the resource's stream as soon as it builds the response, so the first response is only a
         // probe for the validators and is released at once; the content is opened again inside the inner route,
@@ -198,7 +201,7 @@ trait FileAndResourceDirectives {
             }
         }
       }
-    else reject // don't serve the content of resource "directories"
+    else reject // don't serve the content of resource "directories" or a name that may leave its intended prefix
 
   /**
    * Completes GET requests to a directory below one of the given directories with a listing of its contents,
@@ -439,6 +442,9 @@ object FileAndResourceDirectives extends FileAndResourceDirectives {
     val segments = path.segments.map(_.decoded())
     if (segments.exists(isSuspicious)) "" else base + segments.mkString(separator.toString)
   }
+
+  /** The class loader resolves `..` against a class-path folder, so `prefix/../name` would leave `prefix`. */
+  private def isSuspiciousResourceName(resourceName: String): Boolean = resourceName.split('/').exists(isSuspicious)
 
   private def isSuspicious(segment: String): Boolean =
     segment.contains('/') || segment.contains('\\') || segment.contains('\u0000') || segment == ".."
