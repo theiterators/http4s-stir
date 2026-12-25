@@ -256,6 +256,14 @@ class FormFieldDirectivesSpec extends RoutingSpec {
         formFieldMap(fields => complete(fields.size.toString)) ~ entity(as[String])(s => complete(s.length.toString))
       } ~> check { status shouldEqual Status.PayloadTooLarge }
     }
+    "accept a form of exactly the buffer limit" in {
+      val form = "a=" + ("x" * (BasicDirectives.DefaultMaxToStrictBytes.toInt - 2))
+      Post("/", form)                           ~> addHeader(urlEncoded) ~> Route.seal(formFieldMap(fields =>
+        complete(fields("a").length.toString))) ~> check {
+        status shouldEqual Status.Ok
+        responseAs[String] shouldEqual (form.length - 2).toString
+      }
+    }
     "still answer 413 when sealed for a form over the size limit" in {
       Post("/", UrlForm("field" -> ("x" * 100))) ~> Route.seal(withSizeLimit(10)(formFieldSeq { echoComplete })) ~>
       check { status shouldEqual Status.PayloadTooLarge }

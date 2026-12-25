@@ -2,12 +2,11 @@ package pl.iterators.stir.server.directives
 
 import cats.effect.IO
 import org.http4s.Uri.Path
-import org.http4s.{ EntityBody, Headers, Message, Request, Response, Status, Uri }
+import org.http4s.{ EntityBody, Headers, Request, Response, Status, Uri }
 import pl.iterators.stir.server.{
   Directive,
   Directive0,
   Directive1,
-  EntityStreamSizeException,
   IllegalRequestException,
   Rejection,
   RequestContext,
@@ -295,11 +294,13 @@ object BasicDirectives extends BasicDirectives {
   /** Upper bound on the entity size buffered by the single-argument `toStrictEntity` / `extractStrictEntity`. */
   val DefaultMaxToStrictBytes: Long = 8L * 1024 * 1024
 
-  private[stir] def strictRequest(ctx: RequestContext, timeout: FiniteDuration, maxBytes: Long): IO[Request[IO]] =
-    ctx.request.toStrict(Some(maxBytes)).timeout(timeout).adaptError {
+  private[stir] def strictRequest(ctx: RequestContext, timeout: FiniteDuration, maxBytes: Long): IO[Request[IO]] = {
+    // http4s' own `toStrict(Some(maxBytes))` also refuses a body of exactly `maxBytes`
+    val limited = MiscDirectives.limitBytes(ctx.request.body, maxBytes, ctx.request.contentLength)
+    ctx.request.withBodyStream(limited).toStrict(None).timeout(timeout).adaptError {
       case _: TimeoutException =>
         IllegalRequestException(Status.RequestTimeout,
           s"Request timed out after $timeout while waiting for entity data")
-      case _: Message.EntityStreamException => EntityStreamSizeException(maxBytes, ctx.request.contentLength)
     }
+  }
 }

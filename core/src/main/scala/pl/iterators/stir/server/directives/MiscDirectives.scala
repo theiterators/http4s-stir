@@ -413,13 +413,15 @@ object MiscDirectives extends MiscDirectives {
   private[stir] def isKnownEmpty(response: Response[IO]): Boolean =
     response.contentLength.contains(0L) || (response.body eq EmptyBody)
 
-  private[stir] def limitBytes(body: EntityBody[IO], maxBytes: Long): EntityBody[IO] = {
+  private[stir] def limitBytes(body: EntityBody[IO], maxBytes: Long): EntityBody[IO] = limitBytes(body, maxBytes, None)
+
+  private[stir] def limitBytes(body: EntityBody[IO], maxBytes: Long, declaredLength: Option[Long]): EntityBody[IO] = {
     def go(stream: Stream[IO, Byte], seen: Long): Pull[IO, Byte, Unit] =
       stream.pull.uncons.flatMap {
         case None                => Pull.done
         case Some((chunk, rest)) =>
           val total = seen + chunk.size
-          if (total > maxBytes) Pull.raiseError[IO](EntityStreamSizeException(maxBytes, None))
+          if (total > maxBytes) Pull.raiseError[IO](EntityStreamSizeException(maxBytes, declaredLength))
           else Pull.output(chunk) >> go(rest, total)
       }
     go(body, 0L).stream
