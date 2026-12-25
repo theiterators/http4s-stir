@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Migration from Pekko/Akka HTTP | http4s-stir</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/img/social-card.png"><meta data-rh="true" name="twitter:image" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/img/social-card.png"><meta data-rh="true" property="og:url" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" property="og:type" content="website"><meta data-rh="true" property="og:site_name" content="http4s-stir"><meta data-rh="true" property="og:image:width" content="1280"><meta data-rh="true" property="og:image:height" content="640"><meta data-rh="true" property="og:image:alt" content="http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s."><meta data-rh="true" name="twitter:image:alt" content="http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s."><meta data-rh="true" name="twitter:site" content="@iteratorshq"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Migration from Pekko/Akka HTTP | http4s-stir"><meta data-rh="true" name="description" content="This guide covers the key differences between Pekko HTTP (or Akka HTTP) and http4s-stir, and lists the directives and features that are not yet implemented."><meta data-rh="true" property="og:description" content="This guide covers the key differences between Pekko HTTP (or Akka HTTP) and http4s-stir, and lists the directives and features that are not yet implemented."><link data-rh="true" rel="icon" href="https://raw.githubusercontent.com/theiterators/http4s-stir/master/logo.png"><link data-rh="true" rel="canonical" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"><link data-rh="true" rel="alternate" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration" hreflang="en"><link data-rh="true" rel="alternate" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Migration from Pekko/Akka HTTP","item":"https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"}]}</script><script>location.hostname.endsWith("github.io")&&location.replace("https://www.iteratorshq.com/open-source/http4s-stir/docs/"+location.pathname.replace(/^\/http4s-stir\/?/,"")+location.search+location.hash)</script><link rel="stylesheet" href="/open-source/http4s-stir/docs/assets/css/styles.e56fcaea.css">
-<script src="/open-source/http4s-stir/docs/assets/js/runtime~main.42636b13.js" defer="defer"></script>
+<script src="/open-source/http4s-stir/docs/assets/js/runtime~main.43442651.js" defer="defer"></script>
 <script src="/open-source/http4s-stir/docs/assets/js/main.3b99a0bf.js" defer="defer"></script>
 </head>
 <body>
@@ -87,7 +87,7 @@ than an empty body; match on the option and complete explicitly.</li>
 <li class=""><code>extractUri</code> gives the request URI as received (relative under HTTP/1); Pekko gives the effective, absolute URI.</li>
 <li class="">An empty file is served with the <code>Content-Type</code> of its extension; Pekko sends an empty entity without one.</li>
 <li class="">Over Ember&#x27;s HTTP/2 a request carrying its host only in <code>:authority</code> (prior knowledge, HTTP/2 over TLS) has no host
-for the host directives (<code>extractHost</code> gives <code>&quot;&quot;</code>, <code>host(...)</code> rejects): Ember 0.23.36 drops <code>:authority</code>.</li>
+for the host directives (<code>extractHost</code> gives <code>&quot;&quot;</code>, <code>host(...)</code> rejects): Ember 0.23.39 drops <code>:authority</code>.</li>
 <li class="">A request whose URI authority and <code>Host</code> header disagree is answered 400 by Pekko; stir names no host for it
 (<code>extractHost</code> gives <code>&quot;&quot;</code>, so <code>host(...)</code> rejects).</li>
 <li class=""><code>extractClientIP</code> skips an <code>X-Forwarded-For</code> whose first entry is not an address (<code>unknown</code>) and goes on to
@@ -113,6 +113,14 @@ since 2.0. A name built from request input, such as <code>getFromResource(s&quot
 serve another file of a class-path folder (<code>/files/..%2Fapplication.conf</code>). The directory name given to
 <code>getFromResourceDirectory</code> is checked too. There is no setting to turn the check off, so write such a fixed name
 without the <code>..</code>.</li>
+<li class="">http4s is 0.23.39. Line breaks in the data or comment of a <code>ServerSentEvent</code> can no longer start another field or event,
+as http4s 0.23.36 let them. A line break in its <code>eventType</code> or <code>id</code>, or a NUL in its <code>id</code>, fails the response stream,
+after the 200 and any earlier events have been sent.</li>
+<li class=""><code>entity(as[Multipart[IO]])</code> with http4s&#x27; decoder rejects a body with more than 50 parts (400), as http4s does since
+0.23.38. <code>formFields</code> and <code>fileUpload</code> still have no limit.</li>
+<li class="">With http4s 0.23.39 Ember itself answers 400 to a request with a control character in a header value, no longer offers
+the <code>h2c</code> upgrade, and by default limits a WebSocket message to 1024 fragments (<code>withMaxFragmentCount</code> on the
+<code>WebSocketBuilder2</code> changes that).</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="behaviour-changes-in-071">Behaviour changes in 0.7.1<a href="#behaviour-changes-in-071" class="hash-link" aria-label="Direct link to Behaviour changes in 0.7.1" title="Direct link to Behaviour changes in 0.7.1" translate="no">​</a></h2>
 <ul>
