@@ -4,7 +4,7 @@ import cats.effect.IO
 import cats.effect.unsafe.IORuntime
 import cats.syntax.all._
 import fs2.{ text, Stream }
-import org.http4s.{ Headers, MediaType, Request, Response, Status }
+import org.http4s.{ EntityDecoder, Headers, MediaType, Request, Response, Status }
 import org.http4s.headers.{ `Content-Disposition`, `Content-Type` }
 import org.http4s.multipart.{ Multipart, Multiparts, Part }
 import org.typelevel.ci._
@@ -63,6 +63,42 @@ class FileUploadDirectivesSpec extends RoutingSpec with Inside {
       Post("/", "abc").withContentType(`Content-Type`(MediaType.multipart.`form-data`)) ~>
       fileUpload("file") { _ => completeOk }                                            ~> check {
         inside(rejection) { case MalformedRequestContentRejection(message, _) => message should include("boundary") }
+      }
+    }
+    "decode a multipart body as http4s' decoder does" in {
+      def outcome(decoder: EntityDecoder[IO, Multipart[IO]], request: Request[IO], strict: Boolean) =
+        decoder.decode(request, strict).value.flatMap(_.traverse { multipart =>
+          multipart.parts.traverse(part => part.bodyText.compile.string.map((part.headers, _)))
+        }).unsafeRunSync().leftMap(failure => failure.getClass -> failure.getMessage)
+      def post(body: String, contentType: String = "multipart/form-data; boundary=b"): Request[IO] =
+        Post("/", body).withContentType(`Content-Type`.parse(contentType).fold(throw _, identity))
+      val part = "Content-Disposition: form-data; name=\"a\"\r\n\r\nabc\r\n"
+
+      val valid = post(s"--b\r\n$part--b\r\n$part--b--\r\n")
+      outcome(FileUploadDirectives.inMemoryMultipartDecoder, valid, strict = true).map(_.map(_._2)) shouldEqual
+      Right(Vector("abc", "abc"))
+      Seq(valid,
+        post(s"--b\r\n$part--b--\r\n", "multipart/mixed; boundary=b"),
+        post(s"--b\r\n$part--b--\r\n", "multipart/form-data"),
+        post(s"--b\r\n$part--b--\r\n", "text/plain"),
+        post(s"--b\r\n$part"),
+        post(s"--b\r\nX-Long: ${"x" * 1100}\r\n$part--b--\r\n"),
+        post("no parts at all"),
+        post("")).foreach { request =>
+        Seq(true, false).foreach { strict =>
+          withClue((request.headers, strict)) {
+            outcome(FileUploadDirectives.inMemoryMultipartDecoder, request, strict) shouldEqual
+            outcome(EntityDecoder.multipart[IO], request, strict)
+          }
+        }
+      }
+    }
+    "leave http4s' limit of 50 parts to entity(as[Multipart[IO]])" in {
+      val route = entity(as[Multipart[IO]]) { multipart => complete(multipart.parts.size.toString) }
+      def parts(n: Int) = (1 to n).map(i => textPart(s"file$i", s"$i.txt", s"content $i"))
+      upload(parts(50): _*) ~> route ~> check { responseAs[String] shouldEqual "50" }
+      upload(parts(51): _*) ~> route ~> check {
+        inside(rejection) { case MalformedRequestContentRejection(message, _) => message should include("Parts limit") }
       }
     }
     "find a part beyond the 50th" in {

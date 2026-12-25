@@ -18,8 +18,7 @@ the request URI (an absolute-form request, or an HTTP/2 request's `:authority`),
 form (`::1`), and the result is `""` when the request names no host, or when the URI authority and the `Host` header
 disagree (Pekko answers 400 then; here `host(...)` rejects rather than trust either). Ember 0.23.39 drops an HTTP/2
 request's `:authority` (it parses the value as a URI and finds no authority), so an HTTP/2 request that carries its
-host only there (prior knowledge, HTTP/2 over TLS) has no host over Ember and `host(...)` rejects it; the first
-request of an `h2c` upgrade, or one with a `host` header, still has one.
+host only there has no host over Ember and `host(...)` rejects it; one that also sends a `host` header still has one.
 
 ```scala
 val route: Route = extractHost { hostname =>
