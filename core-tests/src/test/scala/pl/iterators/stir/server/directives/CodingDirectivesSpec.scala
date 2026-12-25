@@ -280,15 +280,70 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
       val error = the[IllegalArgumentException] thrownBy encodeResponseWith(ContentCoding.br)
       error.getMessage should (include("'br'") and include("gzip, deflate, identity"))
     }
-    "treat x-gzip as gzip (RFC 9110, section 8.4.1.3)" in {
-      val xGzip = ContentCoding.unsafeFromString("x-gzip")
-      Get() ~> encodeResponseWith(xGzip)(textRoute) ~> check {
+    "refuse an unsupported coding in lazy arguments" in {
+      an[IllegalArgumentException] should be thrownBy encodeResponseWith(ContentCoding.gzip,
+        LazyList(ContentCoding.br): _*)
+      an[IllegalArgumentException] should be thrownBy decodeRequestWith(LazyList(ContentCoding.br): _*)
+    }
+    "answer 500 for an unsupported coding in a nested directive, which is created per request" in {
+      val route = Route.seal(pathPrefix("api")(encodeResponseWith(ContentCoding.br)(completeOk)) ~ completeOk)
+      Get("/api")   ~> route ~> check { status shouldEqual Status.InternalServerError }
+      Get("/other") ~> route ~> check { status shouldEqual Status.Ok }
+    }
+    "take the supported codings in any letter case and with a q-value" in {
+      Seq(ContentCoding.unsafeFromString("GZIP"), ContentCoding.gzip.withQValue(QValue.unsafeFromString("0.5")),
+        ContentCoding.unsafeFromString("X-GZIP")).foreach { coding =>
+        withClue(coding) {
+          Get()                           ~> encodeResponseWith(coding)(textRoute)             ~> check { gunzipped shouldEqual text }
+          Post("/", gzipped(text))        ~> addHeader(`Content-Encoding`(ContentCoding.gzip)) ~>
+          decodeRequestWith(coding)(echo) ~> check { responseAs[String] shouldEqual text }
+        }
+      }
+    }
+  }
+
+  "the coding directives" should {
+    val xGzip = ContentCoding.unsafeFromString("x-gzip")
+    val acceptXGzip = Header.Raw(CIString("Accept-Encoding"), "x-gzip")
+    val xGzipBody = Header.Raw(CIString("Content-Encoding"), "x-gzip")
+
+    // RFC 9110, section 8.4.1.3
+    "decode a request body named x-gzip as gzip" in {
+      Seq(decodeRequest, decodeRequestWith(ContentCoding.gzip), decodeRequestWith(xGzip)).foreach { decode =>
+        Post("/", gzipped(text)) ~> addHeader(xGzipBody) ~> decode(echo) ~> check {
+          responseAs[String] shouldEqual text
+        }
+      }
+      Post("/", gzipped(text)) ~> addHeader(xGzipBody) ~> requestEncodedWith(ContentCoding.gzip)(completeOk) ~> check {
+        status shouldEqual Status.Ok
+      }
+    }
+    "encode a response as gzip for a client that accepts x-gzip" in {
+      Seq(encodeResponse, encodeResponseWith(ContentCoding.gzip)).foreach { encode =>
+        Get() ~> addHeader(acceptXGzip) ~> encode(textRoute) ~> check {
+          header[`Content-Encoding`] shouldEqual Some(`Content-Encoding`(ContentCoding.gzip))
+          gunzipped shouldEqual text
+        }
+      }
+      Get() ~> addHeader(acceptXGzip) ~> responseEncodingAccepted(ContentCoding.gzip)(completeOk) ~> check {
+        status shouldEqual Status.Ok
+      }
+    }
+    "encode a response as x-gzip for a client that accepts gzip" in {
+      Get() ~> addHeader(`Accept-Encoding`(ContentCoding.gzip)) ~> encodeResponseWith(xGzip)(textRoute) ~> check {
         header[`Content-Encoding`] shouldEqual Some(`Content-Encoding`(xGzip))
         gunzipped shouldEqual text
       }
-      Post("/", gzipped(text)) ~> addHeader(`Content-Encoding`(xGzip)) ~> decodeRequestWith(xGzip)(echo) ~> check {
-        responseAs[String] shouldEqual text
+    }
+    "not encode a response as x-gzip for a client that refuses gzip" in {
+      Get()                                ~> addHeader(Header.Raw(CIString("Accept-Encoding"), "gzip;q=0, *")) ~>
+      encodeResponseWith(xGzip)(textRoute) ~> check {
+        rejection shouldEqual UnacceptedResponseEncodingRejection(Set(xGzip))
       }
+    }
+    "prefer the q-value of a coding's own name over its alias" in {
+      Get()                                             ~> addHeader(Header.Raw(CIString("Accept-Encoding"), "x-gzip;q=0, gzip")) ~>
+      encodeResponseWith(ContentCoding.gzip)(textRoute) ~> check { gunzipped shouldEqual text }
     }
   }
 
