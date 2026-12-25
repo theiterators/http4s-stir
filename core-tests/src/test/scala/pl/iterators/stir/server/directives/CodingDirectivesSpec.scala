@@ -412,14 +412,6 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
         .putHeaders(`Content-Encoding`(ContentCoding.gzip), `Transfer-Encoding`(TransferCoding.chunked)) ~>
       decodeRequest(echo)                                                                                ~> check { responseAs[String] shouldEqual text }
     }
-    "reject with UnsupportedRequestEncodingRejection for an unknown encoding" in {
-      Post("/", "body") ~> addHeader(`Content-Encoding`(ContentCoding.unsafeFromString("br"))) ~> decodeRequest(echo) ~>
-      check {
-        rejections shouldEqual Seq(UnsupportedRequestEncodingRejection(ContentCoding.gzip),
-          UnsupportedRequestEncodingRejection(ContentCoding.deflate),
-          UnsupportedRequestEncodingRejection(ContentCoding.identity))
-      }
-    }
     "reject a request with several codings, which it cannot decode" in {
       Seq(Seq("br, gzip"), Seq("gzip, deflate"), Seq("gzip,gzip"), Seq("gzip", "br"), Seq("br", "gzip"),
         Seq("identity", "gzip")).foreach { lines =>
@@ -455,6 +447,14 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
       val unencoded = Post("/", "plain")
       unencoded.withHeaders(unencoded.headers ++ contentEncodings("")) ~> decodeRequest(echo) ~> check {
         responseAs[String] shouldEqual "plain"
+      }
+    }
+    "reject with UnsupportedRequestEncodingRejection for an unknown encoding" in {
+      Post("/", "body") ~> addHeader(`Content-Encoding`(ContentCoding.unsafeFromString("br"))) ~> decodeRequest(echo) ~>
+      check {
+        rejections shouldEqual Seq(UnsupportedRequestEncodingRejection(ContentCoding.gzip),
+          UnsupportedRequestEncodingRejection(ContentCoding.deflate),
+          UnsupportedRequestEncodingRejection(ContentCoding.identity))
       }
     }
     "complete with 400 when sealed and the encoding is unknown" in {
