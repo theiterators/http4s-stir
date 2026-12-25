@@ -63,6 +63,18 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
     "ignore If-Modified-Since on a PUT" in {
       Put() ~> addHeader(ifModifiedSince) ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
     }
+    // RFC 10008, section 2.6: a conditional QUERY is evaluated like a GET
+    "return 304 for a QUERY whose If-None-Match matches" in {
+      Query("/", "select *") ~> addHeader(`If-None-Match`(tag)) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.NotModified
+        header[ETag] shouldEqual Some(ETag(tag))
+      }
+    }
+    "return 304 for a QUERY whose If-Modified-Since is not older than Last-Modified" in {
+      Query("/", "select *") ~> addHeader(ifModifiedSince) ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.NotModified
+      }
+    }
     "return 412 when If-Match does not match" in {
       Get() ~> addHeader(`If-Match`(EntityTag("stale"))) ~> taggedAndTimestamped ~> check {
         status shouldEqual Status.PreconditionFailed
