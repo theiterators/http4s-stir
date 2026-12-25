@@ -21,6 +21,7 @@ const sidebars = {
         'directives/directives-io',
         'directives/directives-cookie',
         'directives/directives-security',
+        'directives/directives-cors',
         'directives/directives-host-and-scheme',
         'directives/directives-respond-with',
         'directives/directives-file',

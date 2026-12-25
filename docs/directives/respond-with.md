@@ -6,7 +6,7 @@ sidebar_position: 16
 
 # Respond With Directives
 
-Respond-with directives add headers to HTTP responses produced by inner routes. They are useful for applying cross-cutting response headers such as CORS, caching, or custom application headers.
+Respond-with directives add headers to HTTP responses produced by inner routes. They are useful for applying cross-cutting response headers such as caching or custom application headers. For CORS use the [`cors` directive](cors.md), which also answers pre-flight requests.
 
 ## respondWithHeader
 
@@ -44,21 +44,21 @@ A `Seq`-based overload and a varargs overload are available:
 import org.http4s.Header
 import org.typelevel.ci.CIString
 
-val corsHeaders = Seq(
-  Header.Raw(CIString("Access-Control-Allow-Origin"), "*"),
-  Header.Raw(CIString("Access-Control-Allow-Methods"), "GET, POST, PUT, DELETE")
+val versionHeaders = Seq(
+  Header.Raw(CIString("X-Api-Version"), "2"),
+  Header.Raw(CIString("X-Served-By"), "stir")
 )
 
-val route: Route = respondWithHeaders(corsHeaders) {
-  complete("CORS-enabled response")
+val route: Route = respondWithHeaders(versionHeaders) {
+  complete("Response with version headers")
 }
 
 // Varargs overload
 val route2: Route = respondWithHeaders(
-  Header.Raw(CIString("Access-Control-Allow-Origin"), "*"),
-  Header.Raw(CIString("Access-Control-Allow-Methods"), "GET, POST, PUT, DELETE")
+  Header.Raw(CIString("X-Api-Version"), "2"),
+  Header.Raw(CIString("X-Served-By"), "stir")
 ) {
-  complete("CORS-enabled response")
+  complete("Response with version headers")
 }
 ```
 

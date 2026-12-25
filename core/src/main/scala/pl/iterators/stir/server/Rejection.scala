@@ -1,7 +1,8 @@
 package pl.iterators.stir.server
 
-import org.http4s.{ Challenge, ContentCoding, MediaRange, MediaType, Method }
+import org.http4s.{ Challenge, ContentCoding, Header, MediaRange, MediaType, Method }
 import org.http4s.headers.{ `Content-Type`, Origin, Range }
+import org.typelevel.ci.CIString
 import org.typelevel.vault.Key
 
 trait Rejection
@@ -155,6 +156,39 @@ final case class SchemeRejection(supported: String) extends Rejection
  * Signals that the request was rejected because `Origin` header value is not in the allowed list.
  */
 final case class InvalidOriginRejection(allowedOrigins: Seq[Origin.Host]) extends Rejection
+
+/**
+ * Rejection created by the `cors` directive.
+ * Signals that the request was rejected because the settings of the directive don't allow it. A request that isn't
+ * allowed for several reasons is rejected once for each of them.
+ */
+final case class CorsRejection(cause: CorsRejection.Cause) extends Rejection
+
+object CorsRejection {
+  sealed trait Cause {
+    def description: String
+  }
+
+  /** The request is not a CORS request, and the settings don't allow other ones. */
+  case object Malformed extends Cause {
+    def description: String = "malformed request"
+  }
+
+  /** The request comes from an origin that is not allowed. */
+  final case class InvalidOrigin(origin: Origin) extends Cause {
+    def description: String = s"invalid origin '${Header[Origin].value(origin)}'"
+  }
+
+  /** A pre-flight request asked for a method that is not allowed. */
+  final case class InvalidMethod(method: Method) extends Cause {
+    def description: String = s"invalid method '${method.name}'"
+  }
+
+  /** A pre-flight request asked for headers that are not allowed. */
+  final case class InvalidHeaders(headers: Seq[CIString]) extends Cause {
+    def description: String = s"invalid headers '${headers.mkString(" ")}'"
+  }
+}
 
 /**
  * Rejection created by unmarshallers and the `requestEntityPresent` directive.

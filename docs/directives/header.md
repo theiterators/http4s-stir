@@ -145,7 +145,8 @@ val route: Route = path("info") {
 
 Checks that the request's `Origin` header names one of the given origins. Rejects with a
 `MissingHeaderRejection` when the header is absent and with an `InvalidOriginRejection` (403 when sealed) when
-the origin is not allowed.
+the origin is not allowed. It adds no CORS headers; to let pages of other origins use a route, see the
+[`cors` directive](cors.md).
 
 ```scala
 import org.http4s.Uri

@@ -5,7 +5,18 @@ import fs2.Stream
 import io.circe.Codec
 import io.circe.generic.semiauto._
 import io.circe.parser.decode
-import org.http4s.{ ContentCoding, EntityEncoder, EntityTag, Header, HttpDate, MediaType, Protocol, Status, Uri }
+import org.http4s.{
+  ContentCoding,
+  EntityEncoder,
+  EntityTag,
+  Header,
+  HttpDate,
+  MediaType,
+  Method,
+  Protocol,
+  Status,
+  Uri
+}
 import org.http4s.circe.jsonEncoderOf
 import org.http4s.headers._
 import org.http4s.headers.Range.SubRange
@@ -109,6 +120,74 @@ class DirectiveExamplesSpec extends AnyWordSpec with Matchers with ScalatestRout
     "pass the allowed origin" in {
       Get() ~> addHeader(Origin.HostList(NonEmptyList.one(allowed)): Origin) ~> route ~> check {
         responseAs[String] shouldEqual "same origin"
+      }
+    }
+  }
+
+  "the cors examples" should {
+    val app = Origin.Host(Uri.Scheme.https, Uri.RegName("app.example.com"))
+    val settings = CorsSettings.default
+      .withAllowedOrigins(HttpOriginMatcher(app))
+      .withAllowedMethods(Seq(Method.GET, Method.PUT))
+      .withAllowCredentials(true)
+    val route: Route =
+      cors(settings) {
+        Route.seal {
+          path("items") {
+            get {
+              complete("the items")
+            } ~
+            put {
+              complete("saved")
+            }
+          }
+        }
+      }
+    def from(origin: String) = addHeader(Header.Raw(ci"Origin", origin))
+
+    "add the headers to every response for an allowed origin" in {
+      Seq("/items" -> Status.Ok, "/nope" -> Status.NotFound).foreach { case (uri, expected) =>
+        Get(uri) ~> from("https://app.example.com") ~> route ~> check {
+          status shouldEqual expected
+          header("Access-Control-Allow-Origin").map(_.value) shouldEqual Some("https://app.example.com")
+        }
+      }
+    }
+    "answer a pre-flight request" in {
+      Options("/items")                                      ~> from("https://app.example.com") ~>
+      addHeader(`Access-Control-Request-Method`(Method.PUT)) ~> route                           ~> check {
+        status shouldEqual Status.Ok
+        header("Access-Control-Allow-Methods").map(_.value) shouldEqual Some("GET, PUT")
+      }
+    }
+    "answer 400 to another origin when sealed" in {
+      Get("/items") ~> from("https://evil.com") ~> Route.seal(route) ~> check {
+        status shouldEqual Status.BadRequest
+        responseAs[String] shouldEqual "CORS: invalid origin 'https://evil.com'"
+      }
+    }
+    "take a function as the matcher" in {
+      val anyLocalPort: HttpOriginMatcher =
+        origin => origin.scheme == Uri.Scheme.http && origin.host == Uri.RegName("localhost")
+      Get() ~> from("http://localhost:5173") ~> cors(settings.withAllowedOrigins(anyLocalPort))(complete("ok")) ~>
+      check {
+        header("Access-Control-Allow-Origin").map(_.value) shouldEqual Some("http://localhost:5173")
+      }
+    }
+    "let a custom handler answer the rejection" in {
+      val corsHandler = RejectionHandler.newBuilder()
+        .handleAll[CorsRejection] { rejections =>
+          complete(Status.Forbidden, rejections.map(_.cause.description).mkString(", "))
+        }
+        .result()
+      val route: Route = handleRejections(corsHandler) {
+        cors(settings) {
+          complete("the items")
+        }
+      }
+      Get() ~> from("https://evil.com") ~> route ~> check {
+        status shouldEqual Status.Forbidden
+        responseAs[String] shouldEqual "invalid origin 'https://evil.com'"
       }
     }
   }

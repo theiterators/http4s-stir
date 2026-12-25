@@ -40,6 +40,10 @@ whose signatures differ:
 - Debugging: `logRequest`, `logResult` and `logRequestResult` take named options (`logHeaders`, `logBody`,
   `redactHeadersWhen`, `maxBodyBytes`, `logAction`, `redaction`) instead of Pekko's `LoggingMagnet` (a marker string
   and log level), so `logRequest("marker")` does not compile (see the debugging directives).
+- CORS: `cors` is one of the `Directives`, where Pekko has a separate module. `CorsSettings.default` replaces the
+  configuration file and doesn't allow credentials, which Pekko's defaults do. The settings take http4s'
+  `Origin.Host`, `CIString` header names and a `FiniteDuration`. There is no `corsRejectionHandler`, because
+  `RejectionHandler.default` handles a `CorsRejection`.
 - `listDirectoryContents` takes stir's implicit `DirectoryRenderer`, not Pekko's `DirectoryRenderer` marshaller.
 
 ## What is not implemented

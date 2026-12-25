@@ -9,6 +9,7 @@ trait Directives extends RouteConcatenation
     with BasicDirectives
     with CacheConditionDirectives
     with CookieDirectives
+    with CorsDirectives
     with DebuggingDirectives
     with CodingDirectives
     with ExecutionDirectives
