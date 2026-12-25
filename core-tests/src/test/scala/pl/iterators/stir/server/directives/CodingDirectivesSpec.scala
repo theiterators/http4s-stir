@@ -9,6 +9,7 @@ import org.http4s.{
   Charset,
   ContentCoding,
   Header,
+  Headers,
   HttpVersion,
   MediaType,
   Method,
@@ -52,6 +53,9 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
   def inflated: String =
     responseEntity.through(Compression[IO].inflate(InflateParams(header = ZLibParams.Header.ZLIB)))
       .through(utf8.decode).compile.string.unsafeRunSync()
+
+  def contentEncodings(lines: String*): Headers =
+    Headers(lines.map(Header.Raw(CIString("Content-Encoding"), _)).toList)
 
   val refuseIdentity = `Accept-Encoding`(ContentCoding.identity.withQValue(QValue.Zero))
 
@@ -202,6 +206,13 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
     "not encode a response that is already encoded" in {
       val preEncoded = mapResponse(_.putHeaders(`Content-Encoding`(ContentCoding.gzip))) { complete("raw") }
       Get() ~> addHeader(`Accept-Encoding`(ContentCoding.gzip)) ~> encodeResponse(preEncoded) ~> check {
+        responseAs[String] shouldEqual "raw"
+      }
+    }
+    "not encode a response that already has several codings" in {
+      val preEncoded = mapResponse(_.withHeaders(contentEncodings("br, gzip"))) { complete("raw") }
+      Get() ~> addHeader(`Accept-Encoding`(ContentCoding.gzip)) ~> encodeResponse(preEncoded) ~> check {
+        header("Content-Encoding").map(_.value) shouldEqual Some("br, gzip")
         responseAs[String] shouldEqual "raw"
       }
     }
@@ -409,6 +420,43 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
           UnsupportedRequestEncodingRejection(ContentCoding.identity))
       }
     }
+    "reject a request with several codings, which it cannot decode" in {
+      Seq(Seq("br, gzip"), Seq("gzip, deflate"), Seq("gzip,gzip"), Seq("gzip", "br"), Seq("br", "gzip"),
+        Seq("identity", "gzip")).foreach { lines =>
+        withClue(lines) {
+          val request = Post("/", gzipped(text))
+          val encoded = request.withHeaders(request.headers ++ contentEncodings(lines: _*))
+          encoded ~> decodeRequest(echo) ~> check {
+            rejections shouldEqual CodingDirectives.DefaultCoders.map(UnsupportedRequestEncodingRejection(_))
+          }
+          encoded ~!> Route.seal(decodeRequest(echo)) ~> check {
+            responseAs[String] should include("The request's Content-Encoding is not supported")
+          }
+        }
+      }
+    }
+    "reject a request whose Content-Encoding is not valid instead of taking it as unencoded" in {
+      val request = Post("/", gzipped(text))
+      request.withHeaders(request.headers ++ contentEncodings("gzip deflate")) ~> decodeRequest(echo) ~> check {
+        rejections shouldEqual CodingDirectives.DefaultCoders.map(UnsupportedRequestEncodingRejection(_))
+      }
+    }
+    // RFC 9110, section 5.6.1.2
+    "ignore empty elements in the list of codings" in {
+      Seq(Seq("gzip,"), Seq(" , gzip"), Seq("", "gzip")).foreach { lines =>
+        withClue(lines) {
+          val request = Post("/", gzipped(text))
+          request.withHeaders(request.headers ++ contentEncodings(lines: _*)) ~> decodeRequest(echo) ~> check {
+            responseAs[String] shouldEqual text
+            header("Content-Encoding") shouldEqual None
+          }
+        }
+      }
+      val unencoded = Post("/", "plain")
+      unencoded.withHeaders(unencoded.headers ++ contentEncodings("")) ~> decodeRequest(echo) ~> check {
+        responseAs[String] shouldEqual "plain"
+      }
+    }
     "complete with 400 when sealed and the encoding is unknown" in {
       Post("/", "body")               ~> addHeader(`Content-Encoding`(ContentCoding.unsafeFromString("br"))) ~>
       Route.seal(decodeRequest(echo)) ~>
@@ -492,6 +540,16 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
     "reject a request without Content-Encoding when gzip is required" in {
       Post("/", "body") ~> requestEncodedWith(ContentCoding.gzip)(completeOk) ~> check {
         rejection shouldEqual UnsupportedRequestEncodingRejection(ContentCoding.gzip)
+      }
+    }
+    "reject a request that has other codings besides the given one" in {
+      for {
+        lines <- Seq(Seq("gzip, br"), Seq("gzip", "br"))
+        coding <- Seq(ContentCoding.gzip, ContentCoding.br, ContentCoding.identity)
+      } withClue((lines, coding)) {
+        Post("/", "body").withHeaders(contentEncodings(lines: _*)) ~> requestEncodedWith(coding)(completeOk) ~> check {
+          rejection shouldEqual UnsupportedRequestEncodingRejection(coding)
+        }
       }
     }
   }

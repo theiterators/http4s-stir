@@ -134,6 +134,10 @@ instead. Other differences that remain:
   a route that encodes its response itself, use `responseEncodingAccepted(ContentCoding.br)`.
 - `x-gzip` is the same coding as `gzip` (RFC 9110): `decodeRequest` decodes a body with `Content-Encoding: x-gzip` (it
   was rejected with a 400), and `encodeResponse` compresses for a client that sends `Accept-Encoding: x-gzip`.
+- `decodeRequest`, `decodeRequestWith` and `requestEncodedWith` reject a request with several content codings
+  (`Content-Encoding: br, gzip`) or an invalid `Content-Encoding`. They took it as unencoded, so `decodeRequest` passed
+  the body on still encoded. Pekko rejects it as well, except that its `requestEncodedWith` looks at the first coding
+  only. `encodeResponse` no longer encodes a response again that already has several codings.
 
 ## Behaviour changes in 0.7.1
 
