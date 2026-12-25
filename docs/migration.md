@@ -143,7 +143,8 @@ instead. Other differences that remain:
   - an `If-Unmodified-Since` in the future no longer gives a `412`, an `If-Range` date has to be exactly the
     modification date, and the preconditions of `OPTIONS`, `TRACE` and `CONNECT` requests are ignored.
 - The default rejection handler answers an unsupported request `Content-Encoding` with `415 Unsupported Media Type` and
-  an `Accept-Encoding` header listing the supported codings (it was a plain `400 Bad Request`), as RFC 9110 defines.
+  an `Accept-Encoding` header listing the supported codings, as RFC 9110 defines and Pekko's development version does. It
+  was a plain `400 Bad Request`, which released versions of Pekko still answer.
 
 ## Behaviour changes in 0.7.1
 

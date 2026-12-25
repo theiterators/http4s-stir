@@ -432,10 +432,10 @@ class CodingDirectivesSpec extends RoutingSpec with Inside {
     }
     "name each supported coding once, without its q-value and without a wildcard" in {
       def accepts(name: String) = requestEncodedWith(ContentCoding.unsafeFromString(name))(completeOk)
-      val halfGzip = requestEncodedWith(ContentCoding.gzip.withQValue(QValue.unsafeFromString("0.5")))(completeOk)
-      Post("/", "plain") ~> Route.seal(accepts("Example") ~ accepts("*") ~ accepts("example") ~ halfGzip) ~> check {
+      val halfDeflate = requestEncodedWith(ContentCoding.deflate.withQValue(QValue.unsafeFromString("0.5")))(completeOk)
+      Post("/", "plain") ~> Route.seal(accepts("Example") ~ accepts("*") ~ accepts("DEFLATE") ~ halfDeflate) ~> check {
         status shouldEqual Status.UnsupportedMediaType
-        header("Accept-Encoding").map(_.value) shouldEqual Some("example, gzip, identity;q=0")
+        header("Accept-Encoding").map(_.value) shouldEqual Some("example, deflate, identity;q=0")
       }
       Post("/", "plain") ~> Route.seal(accepts("*")) ~> check {
         status shouldEqual Status.UnsupportedMediaType
