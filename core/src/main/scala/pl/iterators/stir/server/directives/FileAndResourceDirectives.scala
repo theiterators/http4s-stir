@@ -123,6 +123,9 @@ trait FileAndResourceDirectives {
   /**
    * Completes GET requests with the content of the given class-path resource.
    * If the resource cannot be found or read the Route rejects the request, so a later alternative can handle it.
+   * So it does if the name contains a `..` segment, a backslash or a NUL character, as in Pekko: a name built from
+   * request input could otherwise resolve to a resource outside its intended prefix. The directive does not know that
+   * prefix; `getFromResourceDirectory` serves only resources below the given directory.
    *
    * @group fileandresource
    */
@@ -174,7 +177,10 @@ trait FileAndResourceDirectives {
         def open = StaticFile.fromResource[IO](resourceName, None, classloader = classLoader)
         // http4s recognises directories only on the file system; a directory entry in a jar would be served as an
         // empty body (Pekko rejects it through `JarEntry.isDirectory`)
-        isResourceDirectory(resourceName, classLoader).ifM(IO.pure(None), open.value).flatMap {
+        def isDirectory = isResourceDirectory(resourceName, classLoader)
+        // a name that may leave its intended prefix is treated as missing, without asking the class loader
+        val ignored = if (isSuspiciousResourceName(resourceName)) IO.pure(true) else isDirectory
+        ignored.ifM(IO.pure(None), open.value).flatMap {
           case None        => IO.pure(RouteResult.Rejected(Nil))
           case Some(probe) =>
             probe.body.take(1).compile.drain *> {
@@ -439,6 +445,9 @@ object FileAndResourceDirectives extends FileAndResourceDirectives {
     val segments = path.segments.map(_.decoded())
     if (segments.exists(isSuspicious)) "" else base + segments.mkString(separator.toString)
   }
+
+  /** The class loader resolves `..` against a class-path folder, so `prefix/../name` would leave `prefix`. */
+  private def isSuspiciousResourceName(resourceName: String): Boolean = resourceName.split('/').exists(isSuspicious)
 
   private def isSuspicious(segment: String): Boolean =
     segment.contains('/') || segment.contains('\\') || segment.contains('\u0000') || segment == ".."
