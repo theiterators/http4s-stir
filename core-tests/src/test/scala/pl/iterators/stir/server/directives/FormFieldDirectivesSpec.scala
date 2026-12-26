@@ -251,7 +251,9 @@ class FormFieldDirectivesSpec extends RoutingSpec {
       } ~> check { responseAs[String] shouldEqual "Vector()" }
     }
     "answer 413 over a real server for a form over the buffer limit, without letting an alternative re-read it" in {
-      val big = "a=" + ("x" * (9 * 1024 * 1024))
+      // only one byte over the limit: the server answers a larger form while the client is still sending it, and then
+      // the client sometimes gets a broken pipe instead of the response
+      val big = "a=" + ("x" * (BasicDirectives.DefaultMaxToStrictBytes.toInt - 1))
       Post("/", big) ~> addHeader(`Content-Type`(MediaType.application.`x-www-form-urlencoded`)) ~!> {
         formFieldMap(fields => complete(fields.size.toString)) ~ entity(as[String])(s => complete(s.length.toString))
       } ~> check { status shouldEqual Status.PayloadTooLarge }
