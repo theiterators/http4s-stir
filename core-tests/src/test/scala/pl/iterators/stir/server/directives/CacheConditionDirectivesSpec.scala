@@ -1,9 +1,13 @@
 package pl.iterators.stir.server.directives
 
+import cats.effect.IO
 import cats.effect.unsafe.IORuntime
-import org.http4s.{ EntityTag, HttpDate, Status }
+import org.http4s.{ EntityTag, Header, Headers, HttpDate, Method, Request, Response, Status }
 import org.http4s.headers._
+import org.typelevel.ci.CIString
 import pl.iterators.stir.server._
+
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CacheConditionDirectivesSpec extends RoutingSpec {
   override implicit def runtime: IORuntime = IORuntime.global
@@ -174,10 +178,7 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
       }
     }
     "return normally for If-Match: * and a matching If-Unmodified-Since on an unsafe method" in {
-      Put() ~> addHeader(`If-Match`.`*`) ~> taggedAndTimestamped ~> check {
-        status shouldEqual Status.Ok
-        header[ETag] shouldEqual Some(ETag(tag))
-      }
+      Put() ~> addHeader(`If-Match`.`*`)    ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
       Put() ~> addHeader(`If-Match`(tag))   ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
       Put() ~> addHeader(ifUnmodifiedSince) ~> taggedAndTimestamped ~> check { status shouldEqual Status.Ok }
     }
@@ -244,6 +245,159 @@ class CacheConditionDirectivesSpec extends RoutingSpec {
       Get() ~> addHeader(`If-None-Match`(EntityTag("old"))) ~> timestampedOnly ~> check {
         status shouldEqual Status.Ok
         header[`Last-Modified`] shouldEqual Some(`Last-Modified`(timestamp))
+      }
+    }
+    "ignore If-Modified-Since if If-None-Match lists tags, also when the ETag is omitted" in {
+      Seq(Method.GET, Method.HEAD, Method.QUERY).foreach { method =>
+        withClue(method) {
+          Request[IO](method) ~> addHeaders(`If-None-Match`(EntityTag("old")), ifModifiedSince) ~> timestampedOnly ~>
+          check { status shouldEqual Status.Ok }
+        }
+      }
+    }
+    "match If-None-Match: * by the modification date when the ETag is omitted" in {
+      Seq(Method.GET, Method.HEAD, Method.QUERY).foreach { method =>
+        withClue(method) {
+          Request[IO](method) ~> addHeaders(`If-None-Match`.`*`, `If-Modified-Since`(earlier)) ~> timestampedOnly ~>
+          check {
+            status shouldEqual Status.NotModified
+            header[`Last-Modified`] shouldEqual Some(`Last-Modified`(timestamp))
+          }
+        }
+      }
+      val written = new AtomicBoolean(false)
+      Seq(Method.PUT, Method.POST, Method.PATCH, Method.DELETE).foreach { method =>
+        withClue(method) {
+          Request[IO](method)                                               ~> addHeader(`If-None-Match`.`*`) ~>
+          conditional(timestamp) { complete(IO(written.set(true)).as("")) } ~>
+          check { status shouldEqual Status.PreconditionFailed }
+        }
+      }
+      written.get shouldEqual false
+    }
+    "ignore If-None-Match: * when neither an ETag nor a modification date is known" in {
+      Put() ~> addHeader(`If-None-Match`.`*`) ~> conditional(None, None) { completeOk } ~> check {
+        status shouldEqual Status.Ok
+      }
+    }
+    // the headers are appended one by one, since `putHeaders` would replace the first line
+    def withLines(request: Request[IO], lines: (String, String)*): Request[IO] =
+      request.withHeaders(Headers(lines.map { case (name, value) => Header.Raw(CIString(name), value) }.toList))
+
+    "read the tags of every If-None-Match line" in {
+      Seq(Seq("\"a\"", "\"fresh\""), Seq("\"a\", \"b\"", "\"c\", W/\"fresh\""), Seq("\"a\"", "*")).foreach { lines =>
+        withClue(lines) {
+          val headers = lines.map("If-None-Match" -> _)
+          withLines(Get(), headers: _*)                          ~> taggedAndTimestamped ~> check { status shouldEqual Status.NotModified }
+          withLines(Get(), headers: _*) ~!> taggedAndTimestamped ~> check { status shouldEqual Status.NotModified }
+          withLines(Put(), headers: _*)                          ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.PreconditionFailed
+          }
+        }
+      }
+      withLines(Get(), "If-None-Match" -> "\"a\"", "If-None-Match" -> "\"b\"") ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.Ok
+      }
+    }
+    "read the tags of every If-Match line" in {
+      withLines(Put(), "If-Match" -> "\"a\"", "If-Match" -> "\"fresh\"") ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.Ok
+      }
+      withLines(Put(), "If-Match" -> "\"a\"", "If-Match" -> "W/\"fresh\"") ~> taggedAndTimestamped ~> check {
+        status shouldEqual Status.PreconditionFailed
+      }
+    }
+    "not let an If-Match: * line override the tags of another line" in {
+      Seq(Seq("\"old\"", "*"), Seq("*", "\"old\"")).foreach { lines =>
+        withClue(lines) {
+          withLines(Put(), lines.map("If-Match" -> _): _*) ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.PreconditionFailed
+          }
+        }
+      }
+      Seq(Seq("\"fresh\"", "*"), Seq("*", "*")).foreach { lines =>
+        withClue(lines) {
+          withLines(Put(), lines.map("If-Match" -> _): _*) ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.Ok
+          }
+        }
+      }
+    }
+    "compare If-Unmodified-Since with the modification date only, also when it is in the future" in {
+      val future = HttpDate.unsafeFromEpochSecond(System.currentTimeMillis() / 1000 + 86400)
+      Seq(Method.GET, Method.HEAD, Method.PUT).foreach { method =>
+        withClue(method) {
+          Request[IO](method) ~> addHeader(`If-Unmodified-Since`(future)) ~> taggedAndTimestamped ~> check {
+            status shouldEqual Status.Ok
+          }
+        }
+      }
+    }
+    "filter out a Range header if the date of If-Range is not exactly the modification date" in {
+      Seq(Get(), Query("/", "select *")).foreach { request =>
+        withClue(request.method) {
+          request ~> addHeaders(`If-Range`.LastModified(later): `If-Range`, Range(0, 10)) ~> rangeHeaderSeen ~> check {
+            responseAs[String] shouldEqual "false"
+          }
+        }
+      }
+    }
+    "filter out a Range header if the date of If-Range is the modification date but still in the future" in {
+      val future = HttpDate.unsafeFromEpochSecond(System.currentTimeMillis() / 1000 + 86400)
+      val route = (conditional(future) & optionalHeaderValueByType[Range]) { range =>
+        complete(range.isDefined.toString)
+      }
+      Get() ~> addHeaders(`If-Range`.LastModified(future): `If-Range`, Range(0, 10)) ~> route ~> check {
+        responseAs[String] shouldEqual "false"
+      }
+    }
+    // RFC 9110, section 9.3.4: they describe the representation before the write
+    "not add its validators to a successful response to a PUT" in {
+      Seq(Status.Ok, Status.Created, Status.NoContent).foreach { result =>
+        withClue(result) {
+          Put() ~> addHeader(`If-Match`(tag)) ~> conditional(tag, timestamp) { complete(result) } ~> check {
+            status shouldEqual result
+            header[ETag] shouldEqual None
+            header[`Last-Modified`] shouldEqual None
+          }
+        }
+      }
+    }
+    "keep the validators that the inner route sets on a response to a PUT" in {
+      val stored = Response[IO](Status.NoContent).putHeaders(ETag(EntityTag("stored")))
+      Put() ~> conditional(tag, timestamp) { complete(stored) } ~> check {
+        header[ETag] shouldEqual Some(ETag(EntityTag("stored")))
+        header[`Last-Modified`] shouldEqual None
+      }
+    }
+    "add its validators to other responses to a PUT and to successful responses to other methods" in {
+      Seq(Status.SeeOther, Status.Conflict).foreach { result =>
+        withClue(result) {
+          Put() ~> conditional(tag, timestamp) { complete(result) } ~> check {
+            header[ETag] shouldEqual Some(ETag(tag))
+            header[`Last-Modified`] shouldEqual Some(`Last-Modified`(timestamp))
+          }
+        }
+      }
+      Seq(Method.GET, Method.HEAD, Method.PATCH, Method.DELETE).foreach { method =>
+        withClue(method) {
+          Request[IO](method) ~> taggedAndTimestamped ~> check { header[ETag] shouldEqual Some(ETag(tag)) }
+        }
+      }
+    }
+    // RFC 9110, section 13.2.1
+    "ignore preconditions on methods that do not select a representation" in {
+      Seq(Method.OPTIONS, Method.TRACE, Method.CONNECT).foreach { method =>
+        Seq("If-None-Match" -> "*", "If-None-Match" -> "\"fresh\"", "If-Match" -> "\"old\"",
+          "If-Unmodified-Since" -> "Thu, 01 Jan 1970 00:00:01 GMT").foreach { precondition =>
+          withClue((method, precondition)) {
+            withLines(Request[IO](method), precondition) ~> taggedAndTimestamped ~> check {
+              status shouldEqual Status.Ok
+              header[ETag] shouldEqual Some(ETag(tag))
+              header[`Last-Modified`] shouldEqual Some(`Last-Modified`(timestamp))
+            }
+          }
+        }
       }
     }
   }
