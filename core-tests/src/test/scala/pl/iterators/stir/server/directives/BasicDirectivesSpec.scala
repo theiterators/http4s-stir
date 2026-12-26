@@ -163,7 +163,7 @@ class BasicDirectivesSpec extends RoutingSpec {
     "complete with 413 when the entity exceeds maxBytes" in {
       Post("/", "0123456789") ~> Route.seal(toStrictEntity(1.second, maxBytes = 5) { completeOk }) ~> check {
         status shouldEqual Status.PayloadTooLarge
-        responseAs[String] should include("exceeded size limit")
+        responseAs[String] shouldEqual "Incoming entity size (10) exceeded size limit (5 bytes)"
       }
     }
     "log the size exception as a message without a stack trace" in {
@@ -181,9 +181,39 @@ class BasicDirectivesSpec extends RoutingSpec {
         status shouldEqual Status.RequestTimeout
       }
     }
+    "accept an entity of exactly the maximum size and refuse one that is a byte larger" in {
+      val route = Route.seal(toStrictEntity(1.second, maxBytes = 5) { entity(as[String]) { complete(_) } })
+      def streamed(chunks: String*) =
+        Post().withBodyStream(Stream.emits(chunks).flatMap(chunk => Stream.emits(chunk.getBytes("UTF-8"))).covary[IO])
+
+      for (request <- Seq(Post("/", "01234"), streamed("01234"), streamed("012", "34")))
+        request ~> route ~> check {
+          status shouldEqual Status.Ok
+          responseAs[String] shouldEqual "01234"
+        }
+      for (request <- Seq(Post("/", "012345"), streamed("012345"), streamed("01234", "5")))
+        request ~> route ~> check { status shouldEqual Status.PayloadTooLarge }
+    }
+    "accept an empty entity when the maximum is zero" in {
+      Post() ~> Route.seal(toStrictEntity(1.second, maxBytes = 0) { completeOk }) ~> check {
+        status shouldEqual Status.Ok
+      }
+    }
+    "keep the limit in the error when an enclosing withSizeLimit is exceeded first" in {
+      Post().withBodyStream(Stream.emits("0123456789".getBytes).covary[IO])                  ~>
+      Route.seal(withSizeLimit(5) { toStrictEntity(1.second, maxBytes = 8) { completeOk } }) ~> check {
+        status shouldEqual Status.PayloadTooLarge
+        responseAs[String] should include("(5 bytes)")
+      }
+    }
   }
 
   "The `extractStrictEntity` directive" should {
+    "accept an entity of exactly the maximum size" in {
+      Post("/", "abc") ~> extractStrictEntity(1.second, 3) { bytes =>
+        complete(bytes.size.toString)
+      } ~> check { responseAs[String] shouldEqual "3" }
+    }
     "provide the buffered bytes and keep the body readable" in {
       Post("/", "abc") ~> extractStrictEntity(1.second) { bytes =>
         entity(as[String]) { body => complete(new String(bytes.toArray, "UTF-8") + body) }

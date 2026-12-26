@@ -115,6 +115,8 @@ instead. Other differences that remain:
 - `conditional` evaluates a `QUERY` request like a `GET`, as RFC 10008 defines: a matching `If-None-Match` answers
   `304 Not Modified` (it was `412 Precondition Failed`), and `If-Modified-Since` and `If-Range` are honoured (they were
   ignored).
+- `toStrictEntity`, `extractStrictEntity` and the form-field directives accept a body of exactly the size limit. They
+  answered it with a 413, though only a larger body exceeds the limit.
 - `getFromResource` rejects a resource name that contains a `..` segment, a backslash or a NUL character, as Pekko does
   since 2.0. A name built from request input, such as `getFromResource(s"public/$name")`, could leave its prefix and
   serve another file of a class-path folder (`/files/..%2Fapplication.conf`). The directory name given to
