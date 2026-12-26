@@ -46,7 +46,7 @@ A `PUT /order` request would be rejected by both the `get` and `post` directives
 | `InvalidOriginRejection(allowedOrigins)` | The `Origin` header is not in the allowed list. Produced by `checkSameOrigin`. Produces 403. |
 | `UnacceptedResponseContentTypeRejection(supported)` | The client accepts none of the content types the route can produce (`Accept`). Produced by `complete` for `EntityEncoder`-based marshallers. Produces 406 listing the types. |
 | `UnacceptedResponseEncodingRejection(supported)` | The client accepts none of the response encodings the route can produce. Produced by `encodeResponse*` and `responseEncodingAccepted`. Produces 406. |
-| `UnsupportedRequestEncodingRejection(supported)` | The request's `Content-Encoding` is not supported. Produced by `decodeRequest*` and `requestEncodedWith`. Produces 400. |
+| `UnsupportedRequestEncodingRejection(supported)` | The request's `Content-Encoding` is not supported. Produced by `decodeRequest*` and `requestEncodedWith`. Produces 415 with an `Accept-Encoding` header listing the supported codings (with `identity;q=0` when no rejection names `identity`). |
 | `MissingAttributeRejection(key)` | A request attribute was expected but missing. Produced by `attribute`. Produces 500. |
 | `UnsatisfiableRangeRejection(unsatisfiableRanges, actualEntityLength)` | None of the requested byte ranges fits the entity, or the response has no `Content-Length` (then `actualEntityLength` is -1). Produced by `withRangeSupport`. Produces 416 with `Content-Range: bytes */length`, omitted when the length is unknown. |
 | `TooManyRangesRejection(maxRanges)` | The request asked for more byte ranges than allowed. Produced by `withRangeSupport`. Produces 416. |

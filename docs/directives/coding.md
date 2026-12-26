@@ -57,10 +57,10 @@ Passes when the client lists the given coding (or `*`) with a positive q-value i
 
 Decompresses a `gzip` or `deflate` encoded request body before the inner route reads it; unencoded requests and
 requests known to carry no body (`Content-Length: 0`, or HTTP/1.x with neither a length nor chunking) pass through.
-Any other `Content-Encoding` is rejected with `UnsupportedRequestEncodingRejection`s (400 when sealed). A corrupt
-compressed body fails the entity stream with a `400 Bad Request` ("The request's encoding is corrupt"), whoever reads
-it. The decoded request carries `Transfer-Encoding: chunked` in place of its `Content-Length`, so
-`requestEntityPresent` still sees a body.
+Any other `Content-Encoding` is rejected with `UnsupportedRequestEncodingRejection`s (415 when sealed, with the
+supported codings in an `Accept-Encoding` header). A corrupt compressed body fails the entity stream with a
+`400 Bad Request` ("The request's encoding is corrupt"), whoever reads it. The decoded request carries
+`Transfer-Encoding: chunked` in place of its `Content-Length`, so `requestEntityPresent` still sees a body.
 
 The decoded body is bounded to `CodingDirectives.DefaultDecodeMaxBytes` (8 MiB, Pekko's `decode-max-size`), so a
 small compressed body cannot expand without limit; exceeding it fails with `413 Payload Too Large`. A
