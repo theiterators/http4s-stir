@@ -12,16 +12,16 @@ Add the core library and, optionally, the testkit:
 
 ```scala
 // build.sbt
-libraryDependencies += "pl.iterators" %% "http4s-stir" % "0.7.1"
-libraryDependencies += "pl.iterators" %% "http4s-stir-testkit" % "0.7.1" % Test
+libraryDependencies += "pl.iterators" %% "http4s-stir" % "0.7.2"
+libraryDependencies += "pl.iterators" %% "http4s-stir-testkit" % "0.7.2" % Test
 ```
 
 You will also need http4s server and JSON dependencies. A typical set:
 
 ```scala
 libraryDependencies ++= Seq(
-  "org.http4s" %% "http4s-ember-server" % "0.23.33",
-  "org.http4s" %% "http4s-circe"        % "0.23.33",
+  "org.http4s" %% "http4s-ember-server" % "0.23.39",
+  "org.http4s" %% "http4s-circe"        % "0.23.39",
   "io.circe"   %% "circe-generic"       % "0.14.15"
 )
 ```
@@ -29,20 +29,20 @@ libraryDependencies ++= Seq(
 ## scala-cli
 
 ```scala
-//> using dep pl.iterators::http4s-stir::0.7.1
+//> using dep pl.iterators::http4s-stir::0.7.2
 ```
 
 For tests:
 
 ```scala
-//> using test.dep pl.iterators::http4s-stir-testkit::0.7.1
+//> using test.dep pl.iterators::http4s-stir-testkit::0.7.2
 ```
 
 ## Mill
 
 ```scala
 def ivyDeps = Agg(
-  ivy"pl.iterators::http4s-stir:0.7.1"
+  ivy"pl.iterators::http4s-stir:0.7.2"
 )
 ```
 
@@ -51,7 +51,7 @@ def ivyDeps = Agg(
 http4s-stir is cross-published for Scala.js and Scala Native. In SBT cross-projects, use `%%%` instead of `%%`:
 
 ```scala
-libraryDependencies += "pl.iterators" %%% "http4s-stir" % "0.7.1"
+libraryDependencies += "pl.iterators" %%% "http4s-stir" % "0.7.2"
 ```
 
 This selects the correct artifact for your target platform automatically.
