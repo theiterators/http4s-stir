@@ -84,13 +84,13 @@ trait CodingDirectives {
 
   /**
    * Rejects the request with an [[UnsupportedRequestEncodingRejection]] if its `Content-Encoding` (identity when
-   * absent) does not match the given one.
+   * absent) does not match the given one. One that lists several codings matches none.
    *
    * @group coding
    */
   def requestEncodedWith(encoding: ContentCoding): Directive0 =
     extract(ctx => requestEncoding(ctx.request)).flatMap { actual =>
-      if (sameCoding(actual, encoding)) pass else reject(UnsupportedRequestEncodingRejection(encoding))
+      if (actual.exists(sameCoding(_, encoding))) pass else reject(UnsupportedRequestEncodingRejection(encoding))
     }
 
   /**
@@ -192,8 +192,18 @@ object CodingDirectives extends CodingDirectives {
       (request.httpVersion.major < 2 && request.contentLength.isEmpty && !request.isChunked)
     }.flatMap(if (_) pass else reject)
 
-  private def requestEncoding(request: Request[IO]): ContentCoding =
-    request.headers.get[`Content-Encoding`].map(_.contentCoding).getOrElse(ContentCoding.identity)
+  /**
+   * The request's one content coding, `identity` without any. `None` for several codings or an invalid value, both of
+   * which http4s' `Content-Encoding` can't express: taking them as `identity` would hand on a body that is still encoded.
+   */
+  private def requestEncoding(request: Request[IO]): Option[ContentCoding] = {
+    val lines = request.headers.headers.filter(_.name == `Content-Encoding`.headerInstance.name)
+    lines.flatMap(_.value.split(',')).map(_.trim).filter(_.nonEmpty) match {
+      case Nil           => Some(ContentCoding.identity)
+      case coding :: Nil => ContentCoding.parse(coding).toOption
+      case _             => None
+    }
+  }
 
   /** Without an `Accept-Encoding` header every coding is acceptable; otherwise the header's q-value (`*` included). */
   private def qValueFor(request: Request[IO], coding: ContentCoding): QValue =
@@ -229,7 +239,7 @@ object CodingDirectives extends CodingDirectives {
     response.status.isEntityAllowed &&
     !isPrecompressed(response) &&
     !MiscDirectives.isKnownEmpty(response) &&
-    response.headers.get[`Content-Encoding`].isEmpty &&
+    !response.headers.contains[`Content-Encoding`] && // `get` finds no list of several codings
     response.contentType.forall(_.mediaType.compressible)
 
   // fs2 moves to the next chunk once the deflater has taken all input, which can leave part of a large chunk's flush

@@ -82,7 +82,8 @@ encoded). `decodeRequestWith(codings: _*)` tries each in turn. As for `encodeRes
 ## requestEncodedWith
 
 Rejects with an `UnsupportedRequestEncodingRejection` unless the request's `Content-Encoding` (`identity` when
-absent) matches the given coding.
+absent) matches the given coding. A body with several codings (`Content-Encoding: gzip, br`) matches none, so
+`decodeRequest` and `decodeRequestWith` reject it too.
 
 ## withPrecompressedMediaTypeSupport
 
