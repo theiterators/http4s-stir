@@ -163,6 +163,9 @@ object RejectionHandler {
    */
   final val default =
     new Builder(isDefault = true)
+      .handleAll[CorsRejection] { rejections =>
+        rejectRequestEntityAndComplete((BadRequest, "CORS: " + rejections.map(_.cause.description).mkString(", ")))
+      }
       .handleAll[SchemeRejection] { rejections =>
         val schemes = rejections.map(_.supported).mkString(", ")
         rejectRequestEntityAndComplete((BadRequest, "Uri scheme not allowed, supported schemes: " + schemes))
