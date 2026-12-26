@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Migration from Pekko/Akka HTTP | http4s-stir</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/img/social-card.png"><meta data-rh="true" name="twitter:image" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/img/social-card.png"><meta data-rh="true" property="og:url" content="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" property="og:type" content="website"><meta data-rh="true" property="og:site_name" content="http4s-stir"><meta data-rh="true" property="og:image:width" content="1280"><meta data-rh="true" property="og:image:height" content="640"><meta data-rh="true" property="og:image:alt" content="http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s."><meta data-rh="true" name="twitter:image:alt" content="http4s-stir by Iterators. Keep the Pekko HTTP routing style when you move to http4s."><meta data-rh="true" name="twitter:site" content="@iteratorshq"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Migration from Pekko/Akka HTTP | http4s-stir"><meta data-rh="true" name="description" content="This guide covers the key differences between Pekko HTTP (or Akka HTTP) and http4s-stir, and lists the directives and features that are not yet implemented."><meta data-rh="true" property="og:description" content="This guide covers the key differences between Pekko HTTP (or Akka HTTP) and http4s-stir, and lists the directives and features that are not yet implemented."><link data-rh="true" rel="icon" href="https://raw.githubusercontent.com/theiterators/http4s-stir/master/logo.png"><link data-rh="true" rel="canonical" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"><link data-rh="true" rel="alternate" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration" hreflang="en"><link data-rh="true" rel="alternate" href="https://www.iteratorshq.com/open-source/http4s-stir/docs/migration" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Migration from Pekko/Akka HTTP","item":"https://www.iteratorshq.com/open-source/http4s-stir/docs/migration"}]}</script><script>location.hostname.endsWith("github.io")&&location.replace("https://www.iteratorshq.com/open-source/http4s-stir/docs/"+location.pathname.replace(/^\/http4s-stir\/?/,"")+location.search+location.hash)</script><link rel="stylesheet" href="/open-source/http4s-stir/docs/assets/css/styles.e56fcaea.css">
-<script src="/open-source/http4s-stir/docs/assets/js/runtime~main.6b3d7f6a.js" defer="defer"></script>
+<script src="/open-source/http4s-stir/docs/assets/js/runtime~main.10bf72d7.js" defer="defer"></script>
 <script src="/open-source/http4s-stir/docs/assets/js/main.3b99a0bf.js" defer="defer"></script>
 </head>
 <body>
@@ -127,8 +127,29 @@ the <code>h2c</code> upgrade, and by default limits a WebSocket message to 1024 
 <code>deflate</code> and <code>identity</code>: when the route is built, or for each request (a 500) when nested in another directive. They
 treated any other one as <code>deflate</code>, so <code>encodeResponseWith(ContentCoding.br)</code> sent bytes no client could decode. For
 a route that encodes its response itself, use <code>responseEncodingAccepted(ContentCoding.br)</code>.</li>
+<li class=""><code>decodeRequest</code>, <code>decodeRequestWith</code> and <code>requestEncodedWith</code> reject a request with several content codings
+(<code>Content-Encoding: br, gzip</code>) or an invalid <code>Content-Encoding</code>. They took it as unencoded, so <code>decodeRequest</code> passed
+the body on still encoded. Pekko rejects it as well, except that its <code>requestEncodedWith</code> looks at the first coding
+only. <code>encodeResponse</code> no longer encodes a response again that already has several codings.</li>
 <li class=""><code>x-gzip</code> is the same coding as <code>gzip</code> (RFC 9110): <code>decodeRequest</code> decodes a body with <code>Content-Encoding: x-gzip</code> (it
 was rejected with a 400), and <code>encodeResponse</code> compresses for a client that sends <code>Accept-Encoding: x-gzip</code>.</li>
+<li class=""><code>conditional</code> follows RFC 9110 in more cases, as Pekko&#x27;s development version does:<!-- -->
+<ul>
+<li class="">a successful response to a <code>PUT</code> no longer gets the <code>ETag</code> and <code>Last-Modified</code> given to the directive, which
+describe the resource before the write. Set the new ones in the inner route if clients need them;</li>
+<li class="">with only a date, <code>If-None-Match: *</code> matches (<code>412</code> for a <code>PUT</code>, which used to run the inner route; <code>304</code> for a
+<code>GET</code>), and an <code>If-None-Match</code> with tags takes precedence over <code>If-Modified-Since</code>;</li>
+<li class="">all lines of a repeated <code>If-Match</code> or <code>If-None-Match</code> header are read, not only the first. If one line is <code>*</code> and
+another lists tags, which no valid request does, an <code>If-Match</code> goes by the tags and an <code>If-None-Match</code> by the <code>*</code>;
+Pekko goes by the first line;</li>
+<li class="">an <code>If-Unmodified-Since</code> in the future no longer gives a <code>412</code>, an <code>If-Range</code> date has to be exactly the
+modification date, and the preconditions of <code>OPTIONS</code>, <code>TRACE</code> and <code>CONNECT</code> requests are ignored (Pekko evaluates
+those of a <code>CONNECT</code>).</li>
+</ul>
+</li>
+<li class="">The default rejection handler answers an unsupported request <code>Content-Encoding</code> with <code>415 Unsupported Media Type</code> and
+an <code>Accept-Encoding</code> header listing the supported codings, as RFC 9110 defines and Pekko&#x27;s development version does. It
+was a plain <code>400 Bad Request</code>, which released versions of Pekko still answer.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="behaviour-changes-in-071">Behaviour changes in 0.7.1<a href="#behaviour-changes-in-071" class="hash-link" aria-label="Direct link to Behaviour changes in 0.7.1" title="Direct link to Behaviour changes in 0.7.1" translate="no">​</a></h2>
 <ul>
